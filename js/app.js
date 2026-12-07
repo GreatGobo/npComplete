@@ -127,6 +127,7 @@
     panels.innerHTML = '';
     const li = leftIndex(), ri = rightIndex();
     panels.classList.toggle('single', ri < 0);
+    panels.classList.toggle('wide', [li, ri].some((i) => i >= 0 && state.chain[i].pid === 'minesweeper' && state.chain[i].inst.cols > 30));
     renderPanel(panels, li, 'left');
     renderMiddle(panels);
     if (ri >= 0) renderPanel(panels, ri, 'right');

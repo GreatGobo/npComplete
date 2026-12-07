@@ -4,7 +4,7 @@
 (function (NP) {
   'use strict';
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const R = (NP.render = {});
+  const R = (NP.render = NP.render || {});
 
   function el(tag, attrs, parent, text) {
     const e = document.createElementNS(SVGNS, tag);

@@ -76,6 +76,24 @@ for (const r of NP.reductions) {
     }
   }
 }
+// 3-SAT -> Minesweeper: for every assignment, the board with the variable squares fixed is
+// consistent exactly when the assignment satisfies the formula
+{
+  const red = NP.reductionById('sat-minesweeper');
+  const sat = NP.problems.sat;
+  for (const { name, inst } of instancesFor('sat', 4)) {
+    const R = red.apply(inst);
+    const ms = R.inst;
+    for (let mask = 0; mask < 1 << inst.numVars; mask++) {
+      const a = Array.from({ length: inst.numVars }, (_, i) => !!(mask >> i & 1));
+      const fixed = new Array(ms.hidden.length).fill(null);
+      ms.sources.forEach((h, v) => (fixed[h] = a[v] ? 1 : 0));
+      const ok = !!NP.solvers.minesweeper(ms.hidden.length, ms.cons, fixed);
+      checks++;
+      if (ok !== sat.check(inst, a).ok) fail('sat-minesweeper on ' + name + ': assignment ' + mask + ' gives board ' + ok);
+    }
+  }
+}
 // problem self-checks
 for (const pid of NP.problemOrder) {
   for (const { name, inst } of instancesFor(pid, 3)) {
