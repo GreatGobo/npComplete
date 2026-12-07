@@ -1,0 +1,350 @@
+// The page: a chain of instances, each produced from the previous one by a reduction.
+// Two neighbouring instances are shown side by side; hovering an element highlights what it maps to.
+(function (NP) {
+  'use strict';
+  const { html, el } = NP.render;
+  const P = NP.problems;
+
+  const state = { chain: [], sel: 0, hoverNote: '', message: null };
+
+  // ------------------------------------------------------------ chain management
+  function makeNode(pid, inst, via, R) {
+    return { pid, inst, sol: P[pid].emptySol(inst), via: via || null, R: R || null, info: null };
+  }
+  function loadPreset(pid, i) {
+    const p = P[pid];
+    const pr = p.presets[i];
+    const inst = p.parse(pr.text);
+    if (pr.pos && inst.n === pr.pos.length) inst.pos = pr.pos.map((q) => q.slice());
+    state.chain = [makeNode(pid, inst)];
+    state.sel = 0;
+    state.rootPreset = i;
+    render();
+  }
+  function loadRandom(pid) {
+    state.chain = [makeNode(pid, P[pid].random())];
+    state.sel = 0;
+    state.rootPreset = -1;
+    render();
+  }
+  function reduceFrom(idx, rid) {
+    const r = NP.reductionById(rid);
+    const node = state.chain[idx];
+    const R = r.apply(node.inst);
+    state.chain = state.chain.slice(0, idx + 1);
+    state.chain.push(makeNode(r.to, R.inst, rid, R));
+    state.sel = state.chain.length - 1;
+    render();
+  }
+  const leftIndex = () => (state.chain.length === 1 ? 0 : state.sel - 1);
+  const rightIndex = () => (state.chain.length === 1 ? -1 : state.sel);
+
+  // ------------------------------------------------------------ actions on a node
+  function check(node) {
+    return P[node.pid].check(node.inst, node.sol);
+  }
+  function solveNode(idx) {
+    const node = state.chain[idx];
+    node.info = { kind: 'busy', text: 'Solving…' };
+    render();
+    setTimeout(() => {
+      const t0 = performance.now();
+      try {
+        const s = P[node.pid].solve(node.inst);
+        const ms = Math.round(performance.now() - t0);
+        if (s) {
+          node.sol = s;
+          node.info = { kind: 'ok', text: 'Found a solution by exhaustive search (' + ms + ' ms).' };
+        } else node.info = { kind: 'no', text: 'No solution exists: exhaustive search ruled out every possibility (' + ms + ' ms). This is a "no" instance.' };
+      } catch (e) {
+        if (e.name !== 'LimitError') throw e;
+        node.info = { kind: 'warn', text: 'This instance is too large to search exhaustively in the browser. Try solving the other side and carrying the solution over.' };
+      }
+      render();
+    }, 30);
+  }
+  function carry(direction) {
+    const li = leftIndex(), ri = rightIndex();
+    const L = state.chain[li], Rn = state.chain[ri];
+    const r = NP.reductionById(Rn.via);
+    if (direction === 'forward') {
+      if (!check(L).ok) { L.info = { kind: 'warn', text: 'Solve this side first: only a valid solution can be carried across.' }; render(); return; }
+      const s = r.forward(L.inst, L.sol, Rn.R);
+      if (!s) { Rn.info = { kind: 'warn', text: 'Could not build the corresponding solution.' }; render(); return; }
+      Rn.sol = s;
+      Rn.info = { kind: 'ok', text: 'Solution carried forward from ' + P[L.pid].name + '.' };
+    } else {
+      if (!check(Rn).ok) { Rn.info = { kind: 'warn', text: 'Solve this side first: only a valid solution can be carried back.' }; render(); return; }
+      L.sol = r.back(L.inst, Rn.R, Rn.sol);
+      L.info = { kind: 'ok', text: 'Solution carried back from ' + P[Rn.pid].name + '.' };
+    }
+    render();
+  }
+
+  // ------------------------------------------------------------ hover mapping
+  function groupsFor(node, side, id) {
+    if (!node || !node.R) return [];
+    const key = side === 'left' ? 'src' : 'tgt';
+    const gs = node.R.map.filter((g) => g[key].includes(id));
+    if (!gs.length) return [];
+    const size = (g) => g.src.length + g.tgt.length;
+    const min = Math.min(...gs.map(size));
+    return gs.filter((g) => size(g) === min);
+  }
+  function applyHighlight(side, id) {
+    const ri = rightIndex();
+    const rnode = ri >= 0 ? state.chain[ri] : null;
+    const gs = groupsFor(rnode, side, id);
+    const L = new Set(), Rset = new Set();
+    (side === 'left' ? L : Rset).add(id);
+    for (const g of gs) { g.src.forEach((x) => L.add(x)); g.tgt.forEach((x) => Rset.add(x)); }
+    mark(document.getElementById('viz-left'), L);
+    mark(document.getElementById('viz-right'), Rset);
+    const note = document.getElementById('map-note');
+    if (note) note.textContent = gs.length ? gs.map((g) => g.note).filter((x, i, a) => a.indexOf(x) === i).join(' ') : rnode ? 'No direct counterpart.' : '';
+  }
+  function mark(container, ids) {
+    if (!container) return;
+    container.classList.toggle('mapping', ids.size > 0);
+    container.querySelectorAll('[data-el]').forEach((e) => {
+      const toks = e.getAttribute('data-el').split(' ');
+      e.classList.toggle('hl', toks.some((t) => ids.has(t)));
+    });
+  }
+  function clearHighlight() {
+    mark(document.getElementById('viz-left'), new Set());
+    mark(document.getElementById('viz-right'), new Set());
+    const note = document.getElementById('map-note');
+    if (note) note.textContent = defaultNote();
+  }
+  const defaultNote = () => (rightIndex() >= 0 ? 'Hover over anything on either side to see what it turns into.' : '');
+
+  // ------------------------------------------------------------ rendering
+  function render() {
+    renderSidebar();
+    renderChain();
+    const panels = document.getElementById('panels');
+    panels.innerHTML = '';
+    const li = leftIndex(), ri = rightIndex();
+    panels.classList.toggle('single', ri < 0);
+    renderPanel(panels, li, 'left');
+    renderMiddle(panels);
+    if (ri >= 0) renderPanel(panels, ri, 'right');
+    else {
+      const ph = html('section', { class: 'panel placeholder' }, panels);
+      html('h2', {}, ph, 'Transform it');
+      html('p', {}, ph, 'Pick one of the "Transform into" buttons on the left to apply a polynomial-time reduction. The new instance appears here, with every piece linked to where it came from.');
+      html('p', {}, ph, 'Then solve either side by clicking, and carry the solution across in either direction.');
+    }
+    renderExplain();
+  }
+
+  function renderSidebar() {
+    const side = document.getElementById('side');
+    side.innerHTML = '';
+    html('h3', {}, side, 'Problems');
+    html('p', { class: 'hint' }, side, 'Arrows are the reductions you can apply.');
+    const cur = state.chain[leftIndex()].pid;
+    const right = rightIndex() >= 0 ? state.chain[rightIndex()].pid : null;
+    side.appendChild(problemMap(cur, right));
+    const root = state.chain[0].pid;
+    html('h3', {}, side, 'Samples: ' + P[root].name);
+    const list = html('div', { class: 'samples' }, side);
+    P[root].presets.forEach((pr, i) => {
+      const b = html('button', { type: 'button', class: state.rootPreset === i && state.chain.length >= 1 ? 'active' : '' }, list, pr.name);
+      b.onclick = () => loadPreset(root, i);
+    });
+    const rb = html('button', { type: 'button' }, list, 'Random instance');
+    rb.onclick = () => loadRandom(root);
+  }
+
+  const MAP_POS = {
+    sat: [150, 34], is: [52, 120], clique: [150, 120], color: [248, 120], subsetsum: [262, 205],
+    vc: [80, 205], hc: [80, 285], tsp: [200, 285], minesweeper: [262, 34],
+  };
+  function problemMap(cur, right) {
+    const svg = el('svg', { viewBox: '0 0 310 320', class: 'pmap' });
+    const defs = el('defs', {}, svg);
+    const mk = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z' }, mk);
+    const mk2 = el('marker', { id: 'arrow-on', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L10,5 L0,10 z' }, mk2);
+    const curVia = rightIndex() >= 0 ? state.chain[rightIndex()].via : null;
+    for (const r of NP.reductions) {
+      const a = MAP_POS[r.from], b = MAP_POS[r.to];
+      if (!a || !b) continue;
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
+      const ux = dx / d, uy = dy / d;
+      const t = Math.min(44 / (Math.abs(ux) || 1e-9), 15 / (Math.abs(uy) || 1e-9)) + 3;
+      const sx = a[0] + ux * t, sy = a[1] + uy * t, ex = b[0] - ux * t, ey = b[1] - uy * t;
+      const bend = 14;
+      const mx = (sx + ex) / 2 - uy * bend, my = (sy + ey) / 2 + ux * bend;
+      const active = r.id === curVia;
+      const avail = r.from === cur;
+      const path = el('path', { d: 'M' + sx + ',' + sy + ' Q' + mx + ',' + my + ' ' + ex + ',' + ey, class: 'arc' + (active ? ' active' : avail ? ' avail' : ''), 'marker-end': active ? 'url(#arrow-on)' : 'url(#arrow)' }, svg);
+      el('title', {}, path, r.name);
+    }
+    for (const pid of NP.problemOrder) {
+      const p = MAP_POS[pid];
+      if (!p) continue;
+      const g = el('g', { class: 'pnode' + (pid === cur ? ' cur' : '') + (pid === right ? ' right' : ''), transform: 'translate(' + p[0] + ',' + p[1] + ')' }, svg);
+      el('rect', { x: -44, y: -15, width: 88, height: 30, rx: 15 }, g);
+      el('text', { y: 4 }, g, shortName(pid));
+      el('title', {}, g, P[pid].name + ': load a sample');
+      g.addEventListener('click', () => loadPreset(pid, 0));
+    }
+    return svg;
+  }
+  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper' })[pid] || P[pid].name;
+
+  function renderChain() {
+    const c = document.getElementById('chain');
+    c.innerHTML = '';
+    state.chain.forEach((node, i) => {
+      if (i) html('span', { class: 'arrow' }, c, '→');
+      const shown = i === leftIndex() || i === rightIndex();
+      const b = html('button', { type: 'button', class: 'crumb' + (shown ? ' shown' : '') + (check(node).ok ? ' solved' : '') }, c, P[node.pid].name);
+      b.title = P[node.pid].stats(node.inst);
+      b.onclick = () => { state.sel = Math.max(1, Math.min(i, state.chain.length - 1)); if (state.chain.length === 1) state.sel = 0; render(); };
+    });
+    if (state.chain.length > 1) html('span', { class: 'hint' }, c, ' Click a step to view it.');
+  }
+
+  function renderPanel(parent, idx, side) {
+    const node = state.chain[idx];
+    const p = P[node.pid];
+    const sec = html('section', { class: 'panel ' + side }, parent);
+    const head = html('div', { class: 'phead' }, sec);
+    html('h2', {}, head, p.name);
+    html('span', { class: 'stats' }, head, p.stats(node.inst));
+    html('p', { class: 'question' }, sec, p.question);
+
+    const tools = html('div', { class: 'tools' }, sec);
+    const bSolve = html('button', { type: 'button' }, tools, 'Solve for me');
+    bSolve.onclick = () => solveNode(idx);
+    const bClear = html('button', { type: 'button' }, tools, 'Clear');
+    bClear.onclick = () => { node.sol = p.emptySol(node.inst); node.info = null; render(); };
+    const bEdit = html('button', { type: 'button' }, tools, 'Edit…');
+    bEdit.onclick = () => openEditor(sec, idx);
+
+    const viz = html('div', { class: 'vizbox', id: 'viz-' + side }, sec);
+    p.render ? p.render(viz, node.inst, node.sol, check(node)) : NP.render[node.pid](viz, node.inst, node.sol, check(node));
+    viz.addEventListener('click', (ev) => {
+      const t = ev.target.closest('[data-el]');
+      if (!t) return;
+      const id = t.getAttribute('data-el').split(' ')[0];
+      const s = p.click(node.inst, node.sol, id, ev);
+      if (s) { node.sol = s; node.info = null; render(); applyHighlight(side, id); }
+    });
+    viz.addEventListener('contextmenu', (ev) => {
+      if (!p.rightClick) return;
+      const t = ev.target.closest('[data-el]');
+      if (!t) return;
+      ev.preventDefault();
+      const s = p.rightClick(node.inst, node.sol, t.getAttribute('data-el').split(' ')[0]);
+      if (s) { node.sol = s; node.info = null; render(); }
+    });
+    viz.addEventListener('mouseover', (ev) => {
+      const t = ev.target.closest('[data-el]');
+      if (t) applyHighlight(side, t.getAttribute('data-el').split(' ')[0]);
+    });
+    viz.addEventListener('mouseleave', clearHighlight);
+
+    const chk = check(node);
+    const st = html('div', { class: 'status ' + (chk.ok ? 'ok' : '') }, sec);
+    html('span', { class: 'badge' }, st, chk.ok ? '✓ Valid solution' : 'Not solved yet');
+    html('span', {}, st, ' ' + chk.msg);
+    if (chk.ok && p.describe) {
+      let d = p.describe(node.inst, node.sol);
+      if (d.length > 260) d = d.slice(0, 250) + ' …';
+      html('div', { class: 'describe' }, sec, d);
+    }
+    if (node.info) html('div', { class: 'info ' + node.info.kind }, sec, node.info.text);
+
+    const reds = NP.reductionsFrom(node.pid);
+    if (reds.length) {
+      const rb = html('div', { class: 'reduce' }, sec);
+      html('span', {}, rb, 'Transform into: ');
+      for (const r of reds) {
+        const b = html('button', { type: 'button', class: 'primary' }, rb, P[r.to].name);
+        b.title = r.name;
+        b.onclick = () => reduceFrom(idx, r.id);
+      }
+    }
+  }
+
+  function renderMiddle(parent) {
+    const ri = rightIndex();
+    const mid = html('div', { class: 'mid' + (ri < 0 ? ' empty' : '') }, parent);
+    if (ri < 0) return;
+    const r = NP.reductionById(state.chain[ri].via);
+    html('div', { class: 'rname' }, mid, r.name);
+    html('div', { class: 'big-arrow' }, mid, '⟶');
+    const f = html('button', { type: 'button', class: 'carry' }, mid, 'Carry solution →');
+    f.title = 'Turn the left solution into a solution of the right instance';
+    f.onclick = () => carry('forward');
+    const b = html('button', { type: 'button', class: 'carry' }, mid, '← Carry solution back');
+    b.title = 'Turn the right solution into a solution of the left instance';
+    b.onclick = () => carry('back');
+    html('div', { class: 'map-note', id: 'map-note' }, mid, defaultNote());
+  }
+
+  function renderExplain() {
+    const ex = document.getElementById('explain');
+    ex.innerHTML = '';
+    const ri = rightIndex();
+    if (ri >= 0) {
+      const r = NP.reductionById(state.chain[ri].via);
+      const L = state.chain[leftIndex()], Rn = state.chain[ri];
+      html('h3', {}, ex, 'How ' + r.name + ' works');
+      const d = html('div', {}, ex);
+      d.innerHTML = r.explain;
+      html('p', { class: 'sizes' }, ex, 'This instance: ' + P[L.pid].stats(L.inst) + ' → ' + P[Rn.pid].stats(Rn.inst) + '.');
+    }
+    const seen = new Set();
+    for (const idx of [leftIndex(), ri]) {
+      if (idx < 0) continue;
+      const pid = state.chain[idx].pid;
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      html('h3', {}, ex, P[pid].name);
+      html('p', {}, ex, P[pid].question + ' ' + P[pid].about);
+    }
+  }
+
+  function openEditor(sec, idx) {
+    const node = state.chain[idx];
+    const p = P[node.pid];
+    const box = html('div', { class: 'editor' }, null);
+    html('p', {}, box, 'Edit the instance as text. Applying it starts a new chain from this instance.');
+    const ta = html('textarea', { rows: 10, spellcheck: 'false' }, box);
+    ta.value = p.toText(node.inst);
+    const err = html('div', { class: 'error' }, box);
+    const row = html('div', { class: 'tools' }, box);
+    const ok = html('button', { type: 'button', class: 'primary' }, row, 'Apply');
+    const cancel = html('button', { type: 'button' }, row, 'Cancel');
+    cancel.onclick = () => render();
+    ok.onclick = () => {
+      try {
+        const inst = p.parse(ta.value);
+        if (node.inst.pos && inst.n === node.inst.n) inst.pos = node.inst.pos;
+        state.chain = [makeNode(node.pid, inst)];
+        state.sel = 0;
+        state.rootPreset = -1;
+        render();
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    };
+    const viz = sec.querySelector('.vizbox');
+    viz.replaceWith(box);
+    ta.focus();
+  }
+
+  NP.app = { state, loadPreset, reduceFrom, render, carry, solveNode };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const h = location.hash.replace('#', '');
+    loadPreset(P[h] ? h : 'sat', 0);
+  });
+})((globalThis.NP = globalThis.NP || {}));
