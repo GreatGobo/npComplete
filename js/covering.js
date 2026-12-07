@@ -1,6 +1,6 @@
-// Covering problems: Set Cover, Dominating Set, Exact Cover and 4×4 Sudoku, with reductions
+// Covering problems: Set Cover, Dominating Set and Exact Cover, with reductions
 // Vertex Cover → Set Cover, Vertex Cover → Dominating Set, Dominating Set → Set Cover,
-// 3-SAT → Exact Cover and Sudoku → Exact Cover.
+// and 3-SAT → Exact Cover. (Sudoku lives in latin.js.)
 (function (NP) {
   'use strict';
   const h = (...a) => NP.render.html(...a);
@@ -164,6 +164,7 @@
       { name: 'Knuth\'s example', text: 'A: 1 4 7\nB: 1 4\nC: 4 5 7\nD: 3 5 6\nE: 2 3 6 7\nF: 2 7' },
       { name: '6 elements', text: 'A: 1 2\nB: 3 4\nC: 5 6\nD: 1 3 5\nE: 2 4\nF: 2 6' },
       { name: 'Impossible', text: 'A: 1 2\nB: 2 3\nC: 1 3' },
+      { name: 'Tiny', text: 'A: 1 2\nB: 2\nC: 1' },
     ],
     parse: (text) => parseSets(text, false),
     toText: setsToText,
@@ -252,112 +253,6 @@
         nodeClass: (i) => (sol[i] ? 'chosen' : d[i] ? 'dominated' : 'undom'),
         edgeClass: (a, b) => (sol[a] || sol[b] ? 'touched' : ''),
       });
-    },
-  });
-
-  // ============================================================ 4×4 Sudoku
-  const N = 4, BOX = 2;
-  const boxOf = (r, c) => Math.floor(r / BOX) * BOX + Math.floor(c / BOX);
-  NP.addProblem({
-    id: 'sudoku',
-    name: 'Sudoku (4×4)',
-    question: 'Can you fill the grid with 1–4 so that every row, column and 2×2 box has each digit once?',
-    about: 'Click an empty square to cycle its digit. Clashing digits turn red.',
-    presets: [
-      { name: 'Easy, 6 givens', text: '1 . . 4\n. . 2 .\n. 3 . .\n2 . . 3' },
-      { name: 'Harder, 4 givens', text: '. 2 . .\n. . . 1\n4 . . .\n. . 3 .' },
-      { name: 'Impossible', text: '1 2 . .\n. . . 3\n. . . .\n. . . .' },
-    ],
-    parse(text) {
-      const rows = text.replace(/#.*/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
-      if (rows.length !== N) throw new Error('Write 4 rows of 4 squares, using . for empty ones.');
-      const givens = [];
-      rows.forEach((row, r) => {
-        const toks = row.replace(/[|]/g, ' ').split(/\s+/).filter(Boolean);
-        const cells = toks.length === N ? toks : row.replace(/\s|\|/g, '').split('');
-        if (cells.length !== N) throw new Error('Row ' + (r + 1) + ' needs 4 squares.');
-        cells.forEach((t) => {
-          if (/^[.0_-]$/.test(t)) givens.push(0);
-          else if (/^[1-4]$/.test(t)) givens.push(+t);
-          else throw new Error('Can\'t read "' + t + '" in row ' + (r + 1) + '. Use 1–4 or .');
-        });
-      });
-      return { givens };
-    },
-    toText: (inst) => Array.from({ length: N }, (_, r) => inst.givens.slice(r * N, r * N + N).map((d) => d || '.').join(' ')).join('\n'),
-    stats: (inst) => inst.givens.filter(Boolean).length + ' givens',
-    random() {
-      // shuffle a solved grid, then keep a few givens
-      const base = [1, 2, 3, 4, 3, 4, 1, 2, 2, 1, 4, 3, 4, 3, 2, 1];
-      const dig = [0].concat(NP.shuffle([1, 2, 3, 4]));
-      const g = base.map((d) => dig[d]);
-      const keep = new Set(NP.shuffle([...Array(16).keys()]).slice(0, NP.randInt(4, 6)));
-      return { givens: g.map((d, i) => (keep.has(i) ? d : 0)) };
-    },
-    emptySol: (inst) => inst.givens.slice(),
-    click(inst, sol, el) {
-      const m = el.match(/^c(\d+)\.(\d+)$/);
-      if (!m) return null;
-      const i = +m[1] * N + +m[2];
-      if (inst.givens[i]) return null;
-      const out = sol.slice();
-      out[i] = (out[i] + 1) % (N + 1);
-      return out;
-    },
-    rightClick(inst, sol, el) {
-      const m = el.match(/^c(\d+)\.(\d+)$/);
-      if (!m) return null;
-      const i = +m[1] * N + +m[2];
-      if (inst.givens[i]) return null;
-      const out = sol.slice();
-      out[i] = 0;
-      return out;
-    },
-    clashes(sol) {
-      const bad = new Set();
-      for (let a = 0; a < N * N; a++) for (let b = a + 1; b < N * N; b++) {
-        if (!sol[a] || sol[a] !== sol[b]) continue;
-        const ra = Math.floor(a / N), ca = a % N, rb = Math.floor(b / N), cb = b % N;
-        if (ra === rb || ca === cb || boxOf(ra, ca) === boxOf(rb, cb)) { bad.add('c' + ra + '.' + ca); bad.add('c' + rb + '.' + cb); }
-      }
-      return bad;
-    },
-    check(inst, sol) {
-      const bad = this.clashes(sol);
-      const empty = sol.filter((d) => !d).length;
-      const ok = !bad.size && !empty && inst.givens.every((g, i) => !g || g === sol[i]);
-      let msg = empty ? empty + ' empty square' + (empty > 1 ? 's' : '') : 'Grid full';
-      if (bad.size) msg += ', ' + bad.size + ' clashing';
-      return { ok, msg, bad };
-    },
-    solve(inst) { return NP.drain(this.live(inst, {})); },
-    *live(inst, watch) {
-      const sol = inst.givens.slice();
-      watch.view = () => sol.slice();
-      if (this.clashes(sol).size) return null;
-      const self = this;
-      let steps = 0;
-      const rec = function* (i) {
-        if ((++steps & 3) === 0) yield;
-        if (i === N * N) return true;
-        if (sol[i]) return yield* rec(i + 1);
-        for (let d = 1; d <= N; d++) {
-          sol[i] = d;
-          if (!self.clashes(sol).size && (yield* rec(i + 1))) return true;
-        }
-        sol[i] = 0;
-        return false;
-      };
-      return (yield* rec(0)) ? sol : null;
-    },
-    describe: (inst, sol) => Array.from({ length: N }, (_, r) => sol.slice(r * N, r * N + N).map((d) => d || '.').join('')).join(' / '),
-    render(parent, inst, sol, chk) {
-      const g = h('div', { class: 'sudoku' }, parent);
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-        const i = r * N + c;
-        const cls = 'sq' + (inst.givens[i] ? ' given' : '') + (chk.bad.has('c' + r + '.' + c) ? ' bad' : '') + (c % BOX === BOX - 1 && c < N - 1 ? ' br' : '') + (r % BOX === BOX - 1 && r < N - 1 ? ' bb' : '');
-        h('div', { class: cls, 'data-el': 'c' + r + '.' + c }, g, sol[i] ? String(sol[i]) : '');
-      }
     },
   });
 
@@ -501,42 +396,4 @@
     back: (f, R, sol) => Array.from({ length: f.numVars }, (_, i) => !!sol[2 * i]),
   });
 
-  NP.addReduction({
-    id: 'sudoku-exactcover',
-    from: 'sudoku',
-    to: 'exactcover',
-    name: 'Sudoku → Exact Cover',
-    explain:
-      '<p><b>Construction.</b> Each way to write a digit d in square (r, c) is a set. It covers four elements: "square r,c is filled", "row r has d", "column c has d" and "box b has d". ' +
-      'Given squares only get the set for their given digit.</p>' +
-      '<p><b>Why it works.</b> Covering every element exactly once means every square gets one digit and every row, column and box gets every digit once. That is a solved Sudoku.</p>',
-    apply(sd) {
-      const elems = [];
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) elems.push('r' + (r + 1) + 'c' + (c + 1));
-      for (const kind of ['r', 'c', 'b']) for (let a = 0; a < N; a++) for (let d = 1; d <= N; d++) elems.push(kind + (a + 1) + 'd' + d);
-      const eIdx = (name) => elems.indexOf(name);
-      const sets = [], setOf = {}, map = [];
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-        const i = r * N + c, ids = [];
-        for (let d = 1; d <= N; d++) {
-          if (sd.givens[i] && sd.givens[i] !== d) continue;
-          setOf[i + ':' + d] = sets.length;
-          ids.push('s' + sets.length);
-          sets.push({ name: 'r' + (r + 1) + 'c' + (c + 1) + '=' + d, items: [eIdx('r' + (r + 1) + 'c' + (c + 1)), eIdx('r' + (r + 1) + 'd' + d), eIdx('c' + (c + 1) + 'd' + d), eIdx('b' + (boxOf(r, c) + 1) + 'd' + d)] });
-        }
-        map.push({ src: ['c' + r + '.' + c], tgt: ids.concat(['u' + i]), note: 'Square ' + (r + 1) + ',' + (c + 1) + (sd.givens[i] ? ' is given, so it has only one set.' : ' has one set per digit; exactly one must be picked.') });
-      }
-      return { inst: { elems, sets }, map, setOf };
-    },
-    forward(sd, sol, R) {
-      const out = new Array(R.inst.sets.length).fill(false);
-      sol.forEach((d, i) => { if (d) out[R.setOf[i + ':' + d]] = true; });
-      return out;
-    },
-    back(sd, R, sol) {
-      const out = sd.givens.slice();
-      sol.forEach((s, k) => { if (!s) return; const m = R.inst.sets[k].name.match(/^r(\d+)c(\d+)=(\d+)$/); out[(+m[1] - 1) * N + (+m[2] - 1)] = +m[3]; });
-      return out;
-    },
-  });
 })((globalThis.NP = globalThis.NP || {}));

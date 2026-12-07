@@ -70,6 +70,7 @@
     { name: 'Independent Set → Vertex Cover → 3-SAT → Minesweeper', pid: 'is', preset: 0, steps: ['is-vc', 'vc-sat', 'sat-minesweeper'] },
     { name: 'Exact Cover → SAT → 3-SAT → Minesweeper', pid: 'exactcover', preset: 0, steps: ['exactcover-cnf', 'cnf-sat', 'sat-minesweeper'] },
     { name: 'Tiny 3-SAT → 3-Coloring → 3-SAT → Minesweeper (enormous)', pid: 'sat', preset: 1, steps: ['sat-color', 'color-sat', 'sat-minesweeper'] },
+    { name: 'Tiny Exact Cover → Latin Square → Sudoku (1089×1089)', pid: 'exactcover', preset: 3, steps: ['exactcover-latin', 'latin-sudoku'] },
   ];
   function runGiant(gi) {
     const g = GIANTS[gi];
@@ -291,7 +292,7 @@
     const rb = html('button', { type: 'button' }, list, 'Random instance');
     rb.onclick = () => loadRandom(root);
     html('h3', {}, side, 'Giant boards');
-    html('p', { class: 'hint' }, side, 'Three conversions in a row, starting from a small problem and ending in Minesweeper.');
+    html('p', { class: 'hint' }, side, 'Conversions in a row, starting from a small problem and ending in a huge board.');
     const gl = html('div', { class: 'samples' }, side);
     GIANTS.forEach((g, i) => {
       const b = html('button', { type: 'button', class: state.giant === i && state.chain.length > 1 ? 'active' : '' }, gl, g.name);
@@ -300,19 +301,20 @@
   }
 
   const MAP_POS = {
-    sudoku: [52, 30], cnf: [155, 30], circuit: [258, 30],
-    exactcover: [52, 96], sat: [155, 96], minesweeper: [258, 96],
-    dhc: [52, 162], clique: [155, 162], color: [258, 162],
-    is: [52, 228], vc: [155, 228], subsetsum: [258, 228],
-    domset: [52, 294], setcover: [155, 294], partition: [258, 294],
-    hc: [52, 360], knapsack: [155, 360], binpacking: [258, 360],
-    hampath: [52, 426], tsp: [155, 426],
-    longestpath: [52, 492],
+    latin: [155, 30],
+    sudoku: [52, 96], cnf: [155, 96], circuit: [258, 96],
+    exactcover: [52, 162], sat: [155, 162], minesweeper: [258, 162],
+    dhc: [52, 228], clique: [155, 228], color: [258, 228],
+    is: [52, 294], vc: [155, 294], subsetsum: [258, 294],
+    domset: [52, 360], setcover: [155, 360], partition: [258, 360],
+    hc: [52, 426], knapsack: [155, 426], binpacking: [258, 426],
+    hampath: [52, 492], tsp: [155, 492],
+    longestpath: [52, 558],
   };
   // arcs that would run through other boxes get a wider curve
   const MAP_BEND = { 'hc-dhc': 64, 'dhc-hc': 64, 'vc-sat': -58 };
   function problemMap(cur, right) {
-    const svg = el('svg', { viewBox: '0 0 310 512', class: 'pmap' });
+    const svg = el('svg', { viewBox: '0 0 310 578', class: 'pmap' });
     const defs = el('defs', {}, svg);
     const mk = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
     el('path', { d: 'M0,0 L10,5 L0,10 z' }, mk);
@@ -346,7 +348,7 @@
     }
     return svg;
   }
-  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku', cnf: 'SAT', circuit: 'Circuit-SAT', hampath: 'Ham. Path', longestpath: 'Longest Path', dhc: 'Directed HC' })[pid] || P[pid].name;
+  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku', latin: 'Latin Square', cnf: 'SAT', circuit: 'Circuit-SAT', hampath: 'Ham. Path', longestpath: 'Longest Path', dhc: 'Directed HC' })[pid] || P[pid].name;
 
   function renderChain() {
     const c = document.getElementById('chain');

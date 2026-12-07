@@ -24,7 +24,8 @@ Problems (each with samples, a random generator and a text editor):
 - Traveling Salesman (decision version: a round trip of length at most B)
 - Subset Sum
 - Partition, Knapsack (decision version: value at least a goal), Bin Packing
-- Set Cover, Dominating Set, Exact Cover, Sudoku (4×4)
+- Set Cover, Dominating Set, Exact Cover
+- Latin Square (any size) and Sudoku (any n²×n²: 4×4, 9×9, 16×16, …)
 - SAT (any clause length), Circuit-SAT
 - Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle
 - Minesweeper (consistency: can mines be placed so every number is right?)
@@ -51,7 +52,9 @@ Reductions:
 | Vertex Cover | Dominating Set | a new vertex on every edge |
 | Dominating Set | Set Cover | each vertex is the set of itself and its neighbours |
 | 3-SAT | Exact Cover | variable sets take the positions of false literals; clause sets need a free one |
-| Sudoku | Exact Cover | one set per (square, digit) covering square, row, column and box constraints |
+| Sudoku | Exact Cover | one set per (square, digit) covering square, row, column and box constraints (up to 9×9) |
+| Exact Cover | Latin Square | list edge colouring gadgets (a two-state vertex per set, exactly-once checkers per element), embedded in a partial Latin square Ryser-style |
+| Latin Square | Sudoku | Yato–Seta: an order-n square becomes n copies inside an n²×n² Sudoku whose other squares are given |
 | SAT | 3-SAT | long clauses cut into chains with new variables |
 | Circuit-SAT | 3-SAT | Tseitin: a variable and up to four clauses per gate |
 | 3-SAT | Circuit-SAT | NOT gates for negations, OR chains per clause, an AND chain on top |
@@ -88,7 +91,9 @@ formulas, that the board is consistent exactly when the assignment satisfies the
 
 ## Giant boards
 
-The sidebar has ready-made chains of three conversions that end in Minesweeper, e.g. a 2-clause formula → 3-Coloring → 3-SAT → Minesweeper, which gives a 1487×2399 board with about 118,000 hidden squares. Far out, the board is drawn from a one-pixel-per-square picture; close in, only the visible squares are painted.
+The sidebar has ready-made chains of conversions that end in huge boards, e.g. a 2-clause formula → 3-Coloring → 3-SAT → Minesweeper, which gives a 1487×2399 board with about 118,000 hidden squares. Far out, the board is drawn from a one-pixel-per-square picture; close in, only the visible squares are painted. Another chain turns a 3-set Exact Cover into a 33×33 Latin square and then a 1089×1089 Sudoku.
+
+The 4×4 Sudoku used to be a dead end: a fixed-size puzzle is not NP-complete, so nothing honest reduces to it. Sudoku now comes in every size n²×n², which is NP-complete, and its way in is Exact Cover → Latin Square → Sudoku.
 
 ## Tests
 
@@ -104,7 +109,8 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/problems.js` – problem definitions: parsing, samples, click handling, checking
 - `js/reductions.js` – reductions with element mappings and solution maps
 - `js/packing.js` – Partition, Knapsack, Bin Packing and their reductions (with their own drawing)
-- `js/covering.js` – Set Cover, Dominating Set, Exact Cover, Sudoku and their reductions
+- `js/covering.js` – Set Cover, Dominating Set, Exact Cover and their reductions
+- `js/latin.js` – Latin Square and Sudoku of any size, Exact Cover → Latin Square, Latin Square → Sudoku, Sudoku → Exact Cover
 - `js/logic.js` – SAT, Circuit-SAT and their reductions
 - `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
 - `js/tosat.js` – Vertex Cover → 3-SAT and Exact Cover → SAT, so more problems reach Minesweeper
