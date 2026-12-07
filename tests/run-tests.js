@@ -101,6 +101,16 @@ for (const pid of NP.problemOrder) {
     const s = solve(pid, inst);
     if (s.ok && s.sol && !p.check(inst, s.sol).ok) fail(pid + ' ' + name + ': solver solution fails check');
     checks++;
+    // the watchable version must agree, and its progress view must always be drawable
+    if (!p.live) { fail(pid + ': no live solver'); continue; }
+    if (!s.ok) continue;
+    const watch = { limit: 5e6 };
+    const gen = p.live(inst, watch);
+    let r, views = 0;
+    do { r = gen.next(); if (!r.done && watch.view && views++ < 50) p.check(inst, watch.view()); } while (!r.done);
+    if (!!r.value !== !!s.sol) fail(pid + ' ' + name + ': live solver says ' + !!r.value + ', solve says ' + !!s.sol);
+    if (r.value && !p.check(inst, r.value).ok) fail(pid + ' ' + name + ': live solver solution fails check');
+    checks++;
   }
 }
 console.log(checks + ' checks, ' + failures + ' failures');

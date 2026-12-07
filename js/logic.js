@@ -135,6 +135,7 @@
     });
     return { groups, out: [inst.output + 1] };
   }
+  NP.circuitTseitin = tseitin;
   NP.addProblem({
     id: 'circuit',
     name: 'Circuit-SAT',

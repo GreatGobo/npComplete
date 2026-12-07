@@ -102,6 +102,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/logic.js` – SAT, Circuit-SAT and their reductions
 - `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
 - `js/tosat.js` – Vertex Cover → 3-SAT and Exact Cover → SAT, so more problems reach Minesweeper
+- `js/livesolve.js` – watchable solving: each search runs as a generator, and the page shows its current attempt every half second
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)
 - `js/minesweeper.js` – Minesweeper problem, click deduction, 3-SAT → Minesweeper

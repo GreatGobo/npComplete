@@ -29,31 +29,35 @@
   const pathToEdgeSet = (order) => new Set(order.slice(1).map((v, i) => NP.edgeKey(order[i], v)));
 
   // longest simple path, stopping once it reaches `want` edges
-  function longestPath(n, edges, want, limit) {
+  function* longestPathLive(n, edges, want, limit, watch) {
     const adj = NP.adjacency(n, edges).map((s) => Array.from(s));
     let best = [];
     const seen = new Uint8Array(n), path = [];
+    if (watch) watch.peek = () => path.slice();
     let steps = 0;
-    const rec = (v) => {
+    const rec = function* (v) {
       if (++steps > (limit || 3e6)) throw new NP.LimitError();
+      if ((steps & 15) === 0) yield;
       if (path.length > best.length) best = path.slice();
       if (best.length - 1 >= want) return true;
       for (const w of adj[v]) {
         if (seen[w]) continue;
         seen[w] = 1; path.push(w);
-        if (rec(w)) return true;
+        if (yield* rec(w)) return true;
         seen[w] = 0; path.pop();
       }
       return false;
     };
     for (let s = 0; s < n; s++) {
       seen[s] = 1; path.push(s);
-      if (rec(s)) break;
+      if (yield* rec(s)) break;
       seen[s] = 0; path.pop();
     }
     return best;
   }
+  const longestPath = (...a) => NP.drain(longestPathLive(...a));
   S.longestPath = longestPath;
+  S.longestPathLive = longestPathLive;
 
   // ============================================================ Hamiltonian Path
   NP.addProblem(Object.assign({}, HC, {
@@ -153,15 +157,17 @@
     for (let v = out[0]; v !== 0; v = out[v]) { if (v < 0 || order.length > n) return { cycle: null, bad }; order.push(v); }
     return { cycle: order.length === n ? order : null, bad };
   }
-  function dirHamCycle(n, arcs, limit) {
+  function* dirHamCycleLive(n, arcs, limit, watch) {
     const outs = Array.from({ length: n }, () => []), ins = Array.from({ length: n }, () => []);
     for (const [a, b] of arcs) { outs[a].push(b); ins[b].push(a); }
     if (outs.some((o) => !o.length) || ins.some((i) => !i.length)) return null;
     const seen = new Uint8Array(n), path = [0];
+    if (watch) watch.peek = () => path.slice();
     seen[0] = 1;
     let steps = 0;
-    const rec = (v) => {
+    const rec = function* (v) {
       if (++steps > (limit || 4e6)) throw new NP.LimitError();
+      if ((steps & 15) === 0) yield;
       if (path.length === n) return outs[v].includes(0);
       // a vertex whose only unvisited-in-neighbour is v must come next
       let forced = -1;
@@ -172,14 +178,16 @@
       for (const w of forced >= 0 ? [forced] : outs[v]) {
         if (seen[w]) continue;
         seen[w] = 1; path.push(w);
-        if (rec(w)) return true;
+        if (yield* rec(w)) return true;
         seen[w] = 0; path.pop();
       }
       return false;
     };
-    return rec(0) ? path.slice() : null;
+    return (yield* rec(0)) ? path.slice() : null;
   }
+  const dirHamCycle = (...a) => NP.drain(dirHamCycleLive(...a));
   S.dirHamCycle = dirHamCycle;
+  S.dirHamCycleLive = dirHamCycleLive;
   const cycleToArcSet = (order) => new Set(order.map((v, i) => arcKey(v, order[(i + 1) % order.length])));
 
   NP.addProblem({

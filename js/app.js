@@ -12,6 +12,7 @@
     return { pid, inst, sol: P[pid].emptySol(inst), via: via || null, R: R || null, info: null };
   }
   function loadPreset(pid, i) {
+    stopSearch();
     const p = P[pid];
     const pr = p.presets[i];
     const inst = p.parse(pr.text);
@@ -23,6 +24,7 @@
     render();
   }
   function loadRandom(pid) {
+    stopSearch();
     state.chain = [makeNode(pid, P[pid].random())];
     state.sel = 0;
     state.rootPreset = -1;
@@ -97,6 +99,7 @@
   }
 
   function reduceFrom(idx, rid) {
+    stopSearch();
     const r = NP.reductionById(rid);
     return busy('Transforming: ' + r.name + '…', () => {
       const node = state.chain[idx];
@@ -114,8 +117,64 @@
   function check(node) {
     return P[node.pid].check(node.inst, node.sol);
   }
+  // Solving runs in short slices so the page stays responsive; every half second the panel
+  // shows the attempt the search is working on. Any other action stops the search.
+  let search = null;
+  function stopSearch() { if (search) search.stop = true; }
   function solveNode(idx) {
     const node = state.chain[idx];
+    const p = P[node.pid];
+    stopSearch();
+    if (!p.live) return solveBlocking(node);
+    const watch = { limit: Infinity };
+    const gen = p.live(node.inst, watch);
+    const me = { node, stop: false };
+    search = me;
+    const t0 = performance.now();
+    const secs = () => ((performance.now() - t0) / 1000).toFixed(1);
+    let lastPaint = t0, attempts = 0, shown = false;
+    return new Promise((resolve) => {
+      const finish = (how, value) => {
+        if (search === me) search = null;
+        const ms = Math.round(performance.now() - t0);
+        if (how === 'done') {
+          if (value) { node.sol = value; node.info = { kind: 'ok', text: 'Found a solution by exhaustive search (' + ms + ' ms).' }; }
+          else { if (shown) node.sol = p.emptySol(node.inst); node.info = { kind: 'no', text: 'No solution exists: exhaustive search ruled out every possibility (' + ms + ' ms). This is a "no" instance.' }; }
+        } else if (how === 'stopped') {
+          if (!state.chain.includes(node)) return resolve();
+          node.info = { kind: 'warn', text: 'Stopped after ' + secs() + ' s. ' + (shown ? 'What you see is the last attempt the search looked at, so it is probably not a solution.' : '') };
+        } else {
+          node.info = { kind: 'warn', text: how === 'limit' ? 'This instance is too large to search exhaustively in the browser. Try solving the other side and carrying the solution over.' : 'The search failed: ' + value.message };
+        }
+        render();
+        resolve();
+      };
+      const slice = () => {
+        if (me.stop || !state.chain.includes(node)) return finish('stopped');
+        const end = performance.now() + 30;
+        try {
+          while (performance.now() < end) {
+            for (let i = 0; i < 32; i++) {
+              const r = gen.next();
+              if (r.done) return finish('done', r.value);
+              attempts++;
+            }
+          }
+        } catch (e) {
+          return finish(e.name === 'LimitError' ? 'limit' : 'error', e);
+        }
+        if (performance.now() - lastPaint >= (shown ? 500 : 150)) {
+          lastPaint = performance.now();
+          if (watch.view) { node.sol = watch.view(); shown = true; }
+          node.info = { kind: 'busy', stop: true, text: 'Searching… ' + secs() + ' s so far. ' + (watch.view ? 'Showing the attempt in progress, updated every half second.' : '') };
+          render();
+        }
+        setTimeout(slice, 0);
+      };
+      setTimeout(slice, 0);
+    });
+  }
+  function solveBlocking(node) {
     return busy('Solving ' + P[node.pid].name + '…', () => {
       const t0 = performance.now();
       try {
@@ -133,6 +192,7 @@
     });
   }
   function carry(direction) {
+    stopSearch();
     return busy(direction === 'forward' ? 'Carrying the solution forward…' : 'Carrying the solution back…', () => carryNow(direction));
   }
   function carryNow(direction) {
@@ -313,19 +373,19 @@
     const bSolve = html('button', { type: 'button' }, tools, 'Solve for me');
     bSolve.onclick = () => solveNode(idx);
     const bClear = html('button', { type: 'button' }, tools, 'Clear');
-    bClear.onclick = () => { node.sol = p.emptySol(node.inst); node.info = null; render(); };
+    bClear.onclick = () => { stopSearch(); node.sol = p.emptySol(node.inst); node.info = null; render(); };
     const bEdit = html('button', { type: 'button' }, tools, 'Edit…');
-    bEdit.onclick = () => busy('Opening the editor…', () => openEditor(sec, idx));
+    bEdit.onclick = () => { stopSearch(); busy('Opening the editor…', () => openEditor(sec, idx)); };
 
     const viz = html('div', { class: 'vizbox', id: 'viz-' + side }, sec);
     const doClick = (id, ev) => {
       const s = p.click(node.inst, node.sol, id, ev);
-      if (s) { node.sol = s; node.info = null; render(); applyHighlight(side, id); }
+      if (s) { stopSearch(); node.sol = s; node.info = null; render(); applyHighlight(side, id); }
     };
     const doRight = (id) => {
       if (!p.rightClick) return;
       const s = p.rightClick(node.inst, node.sol, id);
-      if (s) { node.sol = s; node.info = null; render(); }
+      if (s) { stopSearch(); node.sol = s; node.info = null; render(); }
     };
     const hooks = { click: doClick, rightClick: doRight, hover: (id) => applyHighlight(side, id), leave: clearHighlight };
     p.render ? p.render(viz, node.inst, node.sol, check(node), hooks) : NP.render[node.pid](viz, node.inst, node.sol, check(node), hooks);
@@ -354,7 +414,12 @@
       if (d.length > 260) d = d.slice(0, 250) + ' …';
       html('div', { class: 'describe' }, sec, d);
     }
-    if (node.info) html('div', { class: 'info ' + node.info.kind }, sec, node.info.text);
+    if (node.info) {
+      const inf = html('div', { class: 'info ' + node.info.kind }, sec);
+      if (node.info.kind === 'busy') html('span', { class: 'spin' }, inf);
+      inf.appendChild(document.createTextNode(node.info.text));
+      if (node.info.stop) { const b = html('button', { type: 'button', class: 'stop' }, inf, 'Stop'); b.onclick = stopSearch; }
+    }
 
     const reds = NP.reductionsFrom(node.pid);
     if (reds.length) {

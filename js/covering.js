@@ -48,15 +48,17 @@
     return cnt;
   };
   // pick sets so every element is covered (exactly once if exact), using at most k sets
-  function coverSearch(nElems, sets, k, exact) {
+  function* coverSearchLive(nElems, sets, k, exact, limit, watch) {
     const bySet = sets.map((s) => s.items);
     const byElem = Array.from({ length: nElems }, () => []);
     bySet.forEach((items, i) => items.forEach((j) => byElem[j].push(i)));
     const cnt = new Array(nElems).fill(0);
     const chosen = [];
+    if (watch) watch.peek = () => chosen.slice();
     let steps = 0;
-    const rec = () => {
-      if (++steps > 2e6) throw new NP.LimitError();
+    const rec = function* () {
+      if (++steps > (limit || 2e6)) throw new NP.LimitError();
+      if ((steps & 15) === 0) yield;
       let best = -1, bestN = Infinity;
       for (let j = 0; j < nElems; j++) {
         if (cnt[j]) continue;
@@ -68,17 +70,19 @@
       for (const i of byElem[best]) {
         if (exact && bySet[i].some((e) => cnt[e])) continue;
         chosen.push(i); bySet[i].forEach((e) => cnt[e]++);
-        if (rec()) return true;
+        if (yield* rec()) return true;
         chosen.pop(); bySet[i].forEach((e) => cnt[e]--);
       }
       return false;
     };
-    if (!rec()) return null;
+    if (!(yield* rec())) return null;
     const sol = new Array(sets.length).fill(false);
     chosen.forEach((i) => (sol[i] = true));
     return sol;
   }
+  const coverSearch = (...a) => NP.drain(coverSearchLive(...a));
   NP.solvers.cover = coverSearch;
+  NP.solvers.coverLive = coverSearchLive;
 
   function renderSets(parent, inst, sol, chk, exact) {
     const cnt = coverCount(inst, sol);
@@ -326,20 +330,25 @@
       if (bad.size) msg += ', ' + bad.size + ' clashing';
       return { ok, msg, bad };
     },
-    solve(inst) {
+    solve(inst) { return NP.drain(this.live(inst, {})); },
+    *live(inst, watch) {
       const sol = inst.givens.slice();
+      watch.view = () => sol.slice();
       if (this.clashes(sol).size) return null;
-      const rec = (i) => {
+      const self = this;
+      let steps = 0;
+      const rec = function* (i) {
+        if ((++steps & 3) === 0) yield;
         if (i === N * N) return true;
-        if (sol[i]) return rec(i + 1);
+        if (sol[i]) return yield* rec(i + 1);
         for (let d = 1; d <= N; d++) {
           sol[i] = d;
-          if (!this.clashes(sol).size && rec(i + 1)) return true;
+          if (!self.clashes(sol).size && (yield* rec(i + 1))) return true;
         }
         sol[i] = 0;
         return false;
       };
-      return rec(0) ? sol : null;
+      return (yield* rec(0)) ? sol : null;
     },
     describe: (inst, sol) => Array.from({ length: N }, (_, r) => sol.slice(r * N, r * N + N).map((d) => d || '.').join('')).join(' / '),
     render(parent, inst, sol, chk) {

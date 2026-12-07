@@ -196,7 +196,8 @@
       return { ok, msg, bad: new Set() };
     },
     // best value within capacity: dynamic programming over weight when small, else branch and bound
-    best(inst) {
+    best(inst) { return NP.drain(this.bestLive(inst, {})); },
+    *bestLive(inst, watch) {
       const n = inst.w.length;
       if (inst.cap <= 100000n && n * Number(inst.cap) <= 2e7) {
         const C = Number(inst.cap);
@@ -219,21 +220,24 @@
       for (let i = n - 1; i >= 0; i--) suf[i] = suf[i + 1] + inst.v[order[i]];
       let best = { value: -1n, sol: null };
       const cur = new Array(n).fill(false);
+      watch.view = () => cur.slice();
       let steps = 0;
-      const rec = (k, w, v) => {
-        if (++steps > 4e6) throw new NP.LimitError();
+      const rec = function* (k, w, v) {
+        if (++steps > (watch.limit || 4e6)) throw new NP.LimitError();
+        if ((steps & 15) === 0) yield;
         if (v > best.value) best = { value: v, sol: cur.slice() };
         if (best.value >= inst.goal) return true;
         if (k === n || v + suf[k] <= best.value) return false;
         const i = order[k];
-        if (w + inst.w[i] <= inst.cap) { cur[i] = true; if (rec(k + 1, w + inst.w[i], v + inst.v[i])) return true; cur[i] = false; }
-        return rec(k + 1, w, v);
+        if (w + inst.w[i] <= inst.cap) { cur[i] = true; if (yield* rec(k + 1, w + inst.w[i], v + inst.v[i])) return true; cur[i] = false; }
+        return yield* rec(k + 1, w, v);
       };
-      rec(0, 0n, 0n);
+      yield* rec(0, 0n, 0n);
       return best;
     },
-    solve(inst) {
-      const b = this.best(inst);
+    solve(inst) { return NP.drain(this.live(inst, {})); },
+    *live(inst, watch) {
+      const b = yield* this.bestLive(inst, watch);
       return b.value >= inst.goal ? b.sol : null;
     },
     describe: (inst, sol) => sol.map((s, i) => (s ? (lab(inst, i) || 'item ' + (i + 1)) : null)).filter(Boolean).join(', '),
@@ -320,15 +324,18 @@
       if (bad.size) msg += ', ' + bad.size + ' bin' + (bad.size > 1 ? 's' : '') + ' overfull';
       return { ok, msg, bad };
     },
-    solve(inst) {
+    solve(inst) { return NP.drain(this.live(inst, {})); },
+    *live(inst, watch) {
       const n = inst.sizes.length;
       const order = [...Array(n).keys()].sort((a, b) => (inst.sizes[b] > inst.sizes[a] ? 1 : inst.sizes[b] < inst.sizes[a] ? -1 : 0));
       if (sumOf(inst.sizes) > inst.cap * BigInt(inst.bins)) return null;
       const load = new Array(inst.bins).fill(0n);
       const sol = new Array(n).fill(-1);
+      watch.view = () => sol.slice();
       let steps = 0;
-      const rec = (k) => {
-        if (++steps > 3e6) throw new NP.LimitError();
+      const rec = function* (k) {
+        if (++steps > (watch.limit || 3e6)) throw new NP.LimitError();
+        if ((steps & 15) === 0) yield;
         if (k === n) return true;
         const i = order[k];
         const tried = new Set();
@@ -338,12 +345,12 @@
           tried.add(key);
           if (load[b] + inst.sizes[i] > inst.cap) continue;
           load[b] += inst.sizes[i]; sol[i] = b;
-          if (rec(k + 1)) return true;
+          if (yield* rec(k + 1)) return true;
           load[b] -= inst.sizes[i]; sol[i] = -1;
         }
         return false;
       };
-      return rec(0) ? sol : null;
+      return (yield* rec(0)) ? sol : null;
     },
     describe(inst, sol) {
       return Array.from({ length: inst.bins }, (_, b) => 'bin ' + (b + 1) + ': ' + (sol.map((x, i) => (x === b ? (lab(inst, i) ? lab(inst, i) + '=' : '') + inst.sizes[i] : null)).filter(Boolean).join('+') || 'empty')).join(', ');
