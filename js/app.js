@@ -330,6 +330,8 @@
       const mx = (sx + ex) / 2 - uy * bend, my = (sy + ey) / 2 + ux * bend;
       const active = r.id === curVia;
       const avail = r.from === cur;
+      // long arcs would cross the whole map: draw them only when they matter right now
+      if (d > 230 && !active && !avail && r.to !== cur) continue;
       const path = el('path', { d: 'M' + sx + ',' + sy + ' Q' + mx + ',' + my + ' ' + ex + ',' + ey, class: 'arc' + (active ? ' active' : avail ? ' avail' : ''), 'marker-end': active ? 'url(#arrow-on)' : 'url(#arrow)' }, svg);
       el('title', {}, path, r.name);
     }

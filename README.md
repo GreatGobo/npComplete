@@ -62,6 +62,12 @@ Reductions:
 | 3-SAT | Directed Ham. Cycle | a two-way row per variable, clause vertices reached by detours |
 | Vertex Cover | 3-SAT | a clause per edge plus a sequential counter for "at most k" |
 | Exact Cover | SAT | "at least one" clause per element, "not both" per overlapping pair |
+| Traveling Salesman | SAT | "city c is visited p-th" variables, road variables, a counter for the budget |
+| Knapsack | SAT | one counter for the weight, one for the value left out |
+| Bin Packing | SAT | "item i goes in bin b" variables, exactly one bin per item, a counter per bin |
+| Set Cover | SAT | a clause per element, a counter for "at most k sets" |
+| Longest Path | SAT | k + 1 slots, one vertex per slot, no vertex twice, neighbours must be adjacent |
+| Minesweeper | SAT | for each number, clauses that forbid too many or too few mines around it |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
@@ -102,6 +108,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/logic.js` – SAT, Circuit-SAT and their reductions
 - `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
 - `js/tosat.js` – Vertex Cover → 3-SAT and Exact Cover → SAT, so more problems reach Minesweeper
+- `js/moresat.js` – TSP, Knapsack, Bin Packing, Set Cover, Longest Path and Minesweeper → SAT, so every problem has a way out
 - `js/livesolve.js` – watchable solving: each search runs as a generator, and the page shows its current attempt every half second
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)

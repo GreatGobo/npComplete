@@ -137,7 +137,8 @@
 
   R.sat = function (parent, inst, sol, chk) {
     const P = NP.problems.sat;
-    const f = html('div', { class: 'formula' }, parent);
+    const big = inst.clauses.length > 80 || inst.numVars > 60;
+    const f = html('div', { class: 'formula' + (big ? ' big' : '') }, parent);
     inst.clauses.forEach((c, j) => {
       if (j) html('span', { class: 'op' }, f, ' ∧ ');
       const cs = html('span', { class: 'clause-t' + (chk.bad.has('c' + j) ? ' bad' : c.some((l) => P.litValue(sol, l) === true) ? ' sat' : ''), 'data-el': 'c' + j }, f);
@@ -150,6 +151,10 @@
       cs.appendChild(document.createTextNode(')'));
     });
 
+    if (big) {
+      html('div', { class: 'legend' }, parent, inst.numVars + ' variables and ' + inst.clauses.length + ' clauses: too many for the diagram, so only the formula is shown (it scrolls).');
+      return;
+    }
     // incidence diagram: variables on top, clause boxes below
     const n = inst.numVars, m = inst.clauses.length;
     const perRow = Math.min(m, 6);

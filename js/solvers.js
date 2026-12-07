@@ -23,8 +23,9 @@
       if (v < 0) return -1;
       return (lit > 0) === (v === 1) ? 1 : 0;
     };
+    const deadline = limit === Infinity ? 0 : Date.now() + 8000;
     function* rec(a) {
-      if (++steps > limit) throw new NP.LimitError();
+      if (++steps > limit || (deadline && (steps & 15) === 0 && Date.now() > deadline)) throw new NP.LimitError();
       cur = a;
       if ((steps & 15) === 0) yield;
       let changed = true;
@@ -42,15 +43,17 @@
           if (unassigned === 1) { a[Math.abs(last) - 1] = last > 0 ? 1 : 0; changed = true; }
         }
       }
+      // branch on the lowest-numbered open variable of an unsatisfied clause: reductions number
+      // their main variables first, so helper variables then follow by propagation
       let pick = 0;
       for (const cl of clauses) {
         let sat = false, cand = 0;
         for (const l of cl) {
           const v = val(l, a);
           if (v === 1) { sat = true; break; }
-          if (v === -1 && !cand) cand = l;
+          if (v === -1 && (!cand || Math.abs(l) < Math.abs(cand))) cand = l;
         }
-        if (!sat && cand) { pick = cand; break; }
+        if (!sat && cand && (!pick || Math.abs(cand) < Math.abs(pick))) pick = cand;
       }
       if (!pick) return a;
       for (const value of pick > 0 ? [1, 0] : [0, 1]) {

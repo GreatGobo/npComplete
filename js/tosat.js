@@ -29,6 +29,7 @@
     clauses.push([-xs[n - 1], -s[n - 2][k - 1]]);
     return { clauses, s, next: nextVar };
   }
+  NP.atMostK = atMostK;
 
   NP.addReduction({
     id: 'vc-sat',
