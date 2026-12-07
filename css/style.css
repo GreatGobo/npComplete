@@ -214,4 +214,13 @@ table.digits tr.target td { font-weight: 700; }
 #panels.wide { grid-template-columns: 1fr; }
 #panels.wide .mid { flex-direction: row; flex-wrap: wrap; padding-top: 0; align-items: center; }
 #panels.wide .big-arrow { transform: rotate(90deg); }
-#panels.wide .map-note { flex: 1 1 300px; min-height: 0; }
+#panels.wide .map-note { flex: 1 1 300px; min-height: 0; height: 54px; overflow: auto; }
+
+.mview { position: relative; height: min(70vh, 640px); min-height: 320px; border-radius: 6px; overflow: hidden; touch-action: none; background: #20252c; cursor: grab; }
+.mview:active { cursor: grabbing; }
+.mview canvas { display: block; }
+.mtip { position: absolute; pointer-events: none; font-size: 12px; background: rgba(0,0,0,0.75); color: #fff; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+.mtip:empty { display: none; }
+.mzoom .sep { margin-left: 8px; }
+.mzoom .hint { margin: 0 0 0 auto; }
+.mzoom { flex-wrap: wrap; }

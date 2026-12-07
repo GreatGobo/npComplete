@@ -105,6 +105,7 @@
   }
   function mark(container, ids) {
     if (!container) return;
+    if (container._setHighlight) container._setHighlight(ids);
     container.classList.toggle('mapping', ids.size > 0);
     container.querySelectorAll('[data-el]').forEach((e) => {
       const toks = e.getAttribute('data-el').split(' ');
@@ -229,21 +230,26 @@
     bEdit.onclick = () => openEditor(sec, idx);
 
     const viz = html('div', { class: 'vizbox', id: 'viz-' + side }, sec);
-    p.render ? p.render(viz, node.inst, node.sol, check(node)) : NP.render[node.pid](viz, node.inst, node.sol, check(node));
-    viz.addEventListener('click', (ev) => {
-      const t = ev.target.closest('[data-el]');
-      if (!t) return;
-      const id = t.getAttribute('data-el').split(' ')[0];
+    const doClick = (id, ev) => {
       const s = p.click(node.inst, node.sol, id, ev);
       if (s) { node.sol = s; node.info = null; render(); applyHighlight(side, id); }
+    };
+    const doRight = (id) => {
+      if (!p.rightClick) return;
+      const s = p.rightClick(node.inst, node.sol, id);
+      if (s) { node.sol = s; node.info = null; render(); }
+    };
+    const hooks = { click: doClick, rightClick: doRight, hover: (id) => applyHighlight(side, id), leave: clearHighlight };
+    p.render ? p.render(viz, node.inst, node.sol, check(node), hooks) : NP.render[node.pid](viz, node.inst, node.sol, check(node), hooks);
+    viz.addEventListener('click', (ev) => {
+      const t = ev.target.closest('[data-el]');
+      if (t) doClick(t.getAttribute('data-el').split(' ')[0], ev);
     });
     viz.addEventListener('contextmenu', (ev) => {
-      if (!p.rightClick) return;
       const t = ev.target.closest('[data-el]');
-      if (!t) return;
+      if (!t || !p.rightClick) return;
       ev.preventDefault();
-      const s = p.rightClick(node.inst, node.sol, t.getAttribute('data-el').split(' ')[0]);
-      if (s) { node.sol = s; node.info = null; render(); }
+      doRight(t.getAttribute('data-el').split(' ')[0]);
     });
     viz.addEventListener('mouseover', (ev) => {
       const t = ev.target.closest('[data-el]');

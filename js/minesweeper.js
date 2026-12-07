@@ -214,44 +214,229 @@
   });
 
   // ------------------------------------------------------------ rendering
-  NP.render.minesweeper = function (parent, inst, sol, chk) {
-    const auto = Math.max(10, Math.min(26, Math.floor(860 / inst.cols)));
-    const cs = NP.msZoom ? Math.max(6, Math.min(30, NP.msZoom)) : auto;
-    const bar = NP.render.html('div', { class: 'mzoom' }, parent);
-    const zb = (label, d) => {
-      const b = NP.render.html('button', { type: 'button' }, bar, label);
-      b.onclick = (ev) => { ev.stopPropagation(); NP.msZoom = cs + d; NP.app.render(); };
+  // Boards are drawn on a canvas that only paints the visible squares, so even very large
+  // boards stay smooth. Wheel or pinch to zoom, drag to pan; the view survives re-renders.
+  const views = new WeakMap();
+  NP.render.minesweeper = function (parent, inst, sol, chk, hooks) {
+    hooks = hooks || {};
+    const H = (tag, attrs, par, text) => NP.render.html(tag, attrs, par, text);
+    const bar = H('div', { class: 'mzoom' }, parent);
+    const view = H('div', { class: 'mview' }, parent);
+    const canvas = H('canvas', {}, view);
+    const tip = H('div', { class: 'mtip' }, view);
+    const ctx = canvas.getContext('2d');
+    let st = views.get(inst);
+    let hl = new Set();
+    const isVarSquare = (h) => inst.hTag && inst.hTag[h] && inst.hTag[h] !== 'slack';
+
+    const button = (label, title, fn) => {
+      const b = H('button', { type: 'button', title }, bar, label);
+      b.onclick = (ev) => { ev.stopPropagation(); fn(); };
+      return b;
     };
-    zb('−', -2);
-    zb('+', 2);
-    NP.render.html('span', {}, bar, ' zoom');
-    const wrap = NP.render.html('div', { class: 'mwrap' }, parent);
-    const board = NP.render.html('div', { class: 'mboard' }, wrap);
-    board.style.gridTemplateColumns = 'repeat(' + inst.cols + ', ' + cs + 'px)';
-    board.style.setProperty('--cs', cs + 'px');
-    for (let i = 0; i < inst.grid.length; i++) {
-      const v = inst.grid[i];
-      if (v === -2) { NP.render.html('div', { class: 'wall' }, board); continue; }
-      if (v >= 0) {
-        let m = 0, u = 0;
-        const c = inst.cons[inst.consByCell.get(i)];
-        for (const h of c.cells) { if (sol.val[h] === 1) m++; else if (sol.val[h] === -1) u++; }
-        const cls = 'cell open n' + v + (chk.bad.has('k' + i) ? ' over' : !u && m === v ? ' done' : '');
-        NP.render.html('div', { class: cls, 'data-el': 'k' + i }, board, String(v));
-        continue;
-      }
-      const h = inst.hidIndex.get(i);
-      const s = sol.val[h];
-      const tag = inst.hTag ? inst.hTag[h] : null;
-      const d = NP.render.html('div', {
-        class: 'cell hidden' + (s === 1 ? ' mine' : s === 0 ? ' safe' : '') + (sol.auto[h] ? ' auto' : '') + (tag && tag !== 'slack' ? ' var' : ''),
-        'data-el': 'h' + h,
-        title: tag && tag !== 'slack' ? tag + ': flag it for true, mark it safe for false' : '',
-      }, board);
-      if (tag && tag !== 'slack' && cs >= 12) NP.render.html('span', { class: 'tag' }, d, tag);
+    button('−', 'Zoom out', () => zoomAt(view.clientWidth / 2, view.clientHeight / 2, 1 / 1.4));
+    button('+', 'Zoom in', () => zoomAt(view.clientWidth / 2, view.clientHeight / 2, 1.4));
+    button('Fit', 'Show the whole board', () => { fit(); draw(); });
+    if (inst.sources) {
+      H('span', { class: 'sep' }, bar, 'Go to');
+      inst.sources.forEach((h, v) => button(inst.hTag[h], 'Centre the view on this variable', () => centreOn(inst.hidden[h], 22)));
     }
+    H('span', { class: 'hint' }, bar, 'Scroll or pinch to zoom, drag to pan.');
+
+    function size() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = view.clientWidth || 600, h = view.clientHeight || 400;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function fit() {
+      const w = view.clientWidth || 600, h = view.clientHeight || 400;
+      const s = Math.max(1, Math.min(w / inst.cols, h / inst.rows, 40));
+      st = { s, ox: (w - inst.cols * s) / 2, oy: (h - inst.rows * s) / 2 };
+      views.set(inst, st);
+    }
+    function centreOn(cell, s) {
+      const r = Math.floor(cell / inst.cols), c = cell % inst.cols;
+      st.s = s;
+      st.ox = view.clientWidth / 2 - (c + 0.5) * s;
+      st.oy = view.clientHeight / 2 - (r + 0.5) * s;
+      draw();
+    }
+    function zoomAt(x, y, f) {
+      const s2 = Math.max(0.5, Math.min(60, st.s * f));
+      st.ox = x - ((x - st.ox) * s2) / st.s;
+      st.oy = y - ((y - st.oy) * s2) / st.s;
+      st.s = s2;
+      draw();
+    }
+
+    const COL = { wall: '#2b313a', open: '#e9ecef', done: '#dcebdf', over: '#f6cfcf', hidden: '#c9d0d8', hiddenHi: '#f3f5f7', safe: '#f4f6f8', hl: '#f2a81d', varRing: '#8a5cc2' };
+    const NUMC = ['#333', '#2563eb', '#15803d', '#dc2626', '#6d28d9', '#9a3412', '#0e7490', '#111', '#555'];
+    function draw() {
+      const w = view.clientWidth, h = view.clientHeight;
+      if (!st || w < 10 || h < 10) return;
+      ctx.fillStyle = '#20252c';
+      ctx.fillRect(0, 0, w, h);
+      const s = st.s;
+      const c0 = Math.max(0, Math.floor(-st.ox / s)), c1 = Math.min(inst.cols - 1, Math.ceil((w - st.ox) / s));
+      const r0 = Math.max(0, Math.floor(-st.oy / s)), r1 = Math.min(inst.rows - 1, Math.ceil((h - st.oy) / s));
+      const dim = hl.size > 0;
+      const gap = s >= 6 ? 1 : 0;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 ' + Math.round(s * 0.62) + 'px ui-monospace, Menlo, Consolas, monospace';
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const i = r * inst.cols + c;
+          const v = inst.grid[i];
+          const x = st.ox + c * s, y = st.oy + r * s;
+          if (v === -2) { ctx.fillStyle = COL.wall; ctx.fillRect(x, y, s, s); continue; }
+          let id, lit = false;
+          if (v >= 0) {
+            id = 'k' + i;
+            const con = inst.cons[inst.consByCell.get(i)];
+            let m = 0, u = 0;
+            for (const hh of con.cells) { if (sol.val[hh] === 1) m++; else if (sol.val[hh] === -1) u++; }
+            ctx.fillStyle = chk.bad.has(id) ? COL.over : !u && m === v ? COL.done : COL.open;
+            ctx.fillRect(x, y, s - gap, s - gap);
+            if (s >= 7) { ctx.fillStyle = NUMC[v]; ctx.fillText(String(v), x + s / 2, y + s / 2 + 1); }
+          } else {
+            const hh = inst.hidIndex.get(i);
+            id = 'h' + hh;
+            const val = sol.val[hh];
+            if (val === 0) { ctx.fillStyle = COL.safe; ctx.fillRect(x, y, s - gap, s - gap); }
+            else {
+              ctx.fillStyle = COL.hidden; ctx.fillRect(x, y, s - gap, s - gap);
+              if (s >= 8) { ctx.fillStyle = COL.hiddenHi; ctx.fillRect(x, y, s - gap, Math.max(1, s * 0.15)); ctx.fillRect(x, y, Math.max(1, s * 0.15), s - gap); }
+            }
+            ctx.globalAlpha = sol.auto[hh] ? 0.65 : 1;
+            if (val === 1) {
+              ctx.fillStyle = '#c81e1e';
+              if (s >= 7) { ctx.beginPath(); ctx.moveTo(x + s * 0.35, y + s * 0.2); ctx.lineTo(x + s * 0.75, y + s * 0.38); ctx.lineTo(x + s * 0.35, y + s * 0.55); ctx.fill(); ctx.fillRect(x + s * 0.32, y + s * 0.2, Math.max(1, s * 0.07), s * 0.6); }
+              else ctx.fillRect(x + s * 0.2, y + s * 0.2, s * 0.6, s * 0.6);
+            } else if (val === 0 && s >= 7) { ctx.fillStyle = '#9aa5b1'; ctx.fillRect(x + s * 0.45, y + s * 0.45, s * 0.1, s * 0.1); }
+            ctx.globalAlpha = 1;
+            if (isVarSquare(hh)) {
+              ctx.strokeStyle = COL.varRing; ctx.lineWidth = Math.max(1.5, s * 0.14);
+              ctx.strokeRect(x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, s - gap - ctx.lineWidth, s - gap - ctx.lineWidth);
+              if (s >= 12) { ctx.save(); ctx.font = '700 ' + Math.round(Math.max(9, s * 0.45)) + 'px system-ui, sans-serif'; ctx.fillStyle = COL.varRing; ctx.textAlign = 'left'; ctx.fillText(inst.hTag[hh], x + s + 2, y + s / 2); ctx.restore(); }
+            }
+          }
+          lit = dim && hl.has(id);
+          if (dim && !lit) { ctx.fillStyle = 'rgba(32,37,44,0.55)'; ctx.fillRect(x, y, s, s); }
+          if (lit) { ctx.strokeStyle = COL.hl; ctx.lineWidth = Math.max(1.5, s * 0.18); ctx.strokeRect(x + 1, y + 1, s - 2, s - 2); }
+        }
+      }
+      // small overview when zoomed in
+      const total = inst.cols * s, totalH = inst.rows * s;
+      if (total > w * 1.2 || totalH > h * 1.2) {
+        const mw = Math.min(160, w * 0.3), mh = (mw * inst.rows) / inst.cols;
+        const mx = w - mw - 8, my = h - mh - 8;
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
+        if (!st.mini || st.mini.width !== Math.round(mw)) st.mini = miniMap(Math.round(mw), Math.round(mh));
+        ctx.drawImage(st.mini, mx, my, mw, mh);
+        ctx.strokeStyle = '#2f6fdf'; ctx.lineWidth = 2;
+        ctx.strokeRect(mx + (-st.ox / total) * mw, my + (-st.oy / totalH) * mh, (w / total) * mw, (h / totalH) * mh);
+      }
+    }
+    function miniMap(mw, mh) {
+      const cv = document.createElement('canvas');
+      cv.width = mw; cv.height = mh;
+      const g = cv.getContext('2d');
+      g.fillStyle = COL.wall; g.fillRect(0, 0, mw, mh);
+      g.fillStyle = '#c9d0d8';
+      const sx = mw / inst.cols, sy = mh / inst.rows;
+      for (let i = 0; i < inst.grid.length; i++) if (inst.grid[i] !== -2) g.fillRect((i % inst.cols) * sx, Math.floor(i / inst.cols) * sy, Math.max(1, sx), Math.max(1, sy));
+      return cv;
+    }
+    function idAt(px, py) {
+      const c = Math.floor((px - st.ox) / st.s), r = Math.floor((py - st.oy) / st.s);
+      if (r < 0 || c < 0 || r >= inst.rows || c >= inst.cols) return null;
+      const i = r * inst.cols + c, v = inst.grid[i];
+      if (v === -2) return null;
+      return v >= 0 ? 'k' + i : 'h' + inst.hidIndex.get(i);
+    }
+    const local = (ev) => { const b = canvas.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+
+    // pointer handling: drag pans, two fingers pinch, a press without movement clicks
+    const pts = new Map();
+    let moved = false, pinch = null, lastHover = null;
+    canvas.addEventListener('pointerdown', (ev) => {
+      canvas.setPointerCapture(ev.pointerId);
+      pts.set(ev.pointerId, local(ev));
+      moved = false;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: st.s };
+      }
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      const p = local(ev);
+      if (!pts.has(ev.pointerId)) {
+        const id = idAt(p[0], p[1]);
+        if (id !== lastHover) { lastHover = id; if (id && hooks.hover) hooks.hover(id); else if (!id && hooks.leave) hooks.leave(); }
+        tip.textContent = id && id[0] === 'h' && isVarSquare(+id.slice(1)) ? inst.hTag[+id.slice(1)] + ': flag = true, safe = false' : '';
+        tip.style.left = p[0] + 14 + 'px'; tip.style.top = p[1] + 10 + 'px';
+        return;
+      }
+      const prev = pts.get(ev.pointerId);
+      pts.set(ev.pointerId, p);
+      if (pts.size === 2 && pinch) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+        zoomAt(cx, cy, (pinch.s * d) / pinch.d / st.s);
+        moved = true;
+        return;
+      }
+      const dx = p[0] - prev[0], dy = p[1] - prev[1];
+      if (Math.abs(dx) + Math.abs(dy) > 0) {
+        if (moved || Math.hypot(dx, dy) > 3) moved = true;
+        st.ox += dx; st.oy += dy;
+        draw();
+      }
+    });
+    const up = (ev) => {
+      const p = pts.get(ev.pointerId);
+      pts.delete(ev.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (ev.type === 'pointerup' && p && !moved && ev.button === 0) {
+        const id = idAt(p[0], p[1]);
+if (id && hooks.click) hooks.click(id, ev);
+      }
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', () => { tip.textContent = ''; if (lastHover && hooks.leave) hooks.leave(); lastHover = null; });
+    canvas.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const [x, y] = local(ev);
+      const id = idAt(x, y);
+      if (id && hooks.rightClick) hooks.rightClick(id);
+    });
+    canvas.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const [x, y] = local(ev);
+      zoomAt(x, y, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0018)));
+    }, { passive: false });
+    canvas.addEventListener('dblclick', (ev) => ev.preventDefault());
+
+    parent._setHighlight = (ids) => { hl = ids; draw(); };
+    parent._msIdAt = idAt;
+    const start = () => {
+      size();
+      if (!st) fit();
+      draw();
+    };
+    // the panel is attached to the page right after this returns
+    requestAnimationFrame(start);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (st) { size(); draw(); } }).observe(view);
+
     if (inst.hTag && inst.hTag.some((t) => t && t !== 'slack')) {
-      NP.render.html('div', { class: 'legend' }, parent, 'Purple-framed squares are the variables: a mine means true. Set them and the wires fill themselves in; then settle the slack squares next to each clause "3".');
+      H('div', { class: 'legend' }, parent, 'Purple-framed squares are the variables: a flag means true. Set them and the wires fill themselves in; then settle the slack squares next to each clause "3". Right-click marks a square safe.');
     }
   };
 
