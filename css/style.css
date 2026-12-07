@@ -320,3 +320,10 @@ table.sets.compact tr.chosen td.in { background: var(--accent); }
 .info.busy { background: var(--accent-soft); display: flex; align-items: center; gap: 8px; }
 .info .spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2.5px solid #b4cbf3; border-top-color: var(--accent); animation: busy-spin 0.8s linear infinite; }
 .info .stop { margin-left: auto; padding: 2px 12px; border-color: var(--bad); color: var(--bad); }
+/* ---------- confirmation dialog ---------- */
+#ask { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(31, 41, 51, 0.35); z-index: 60; }
+#ask .card { background: #fff; border-radius: 12px; padding: 18px 22px; box-shadow: 0 10px 34px rgba(31, 41, 51, 0.25); max-width: 460px; }
+#ask h3 { margin: 0 0 8px; font-size: 16px; }
+#ask p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+#ask .btns { display: flex; justify-content: flex-end; gap: 8px; }
+#ask button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }

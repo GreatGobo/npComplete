@@ -95,6 +95,10 @@ The sidebar has ready-made chains of conversions that end in huge boards, e.g. a
 
 The 4×4 Sudoku used to be a dead end: a fixed-size puzzle is not NP-complete, so nothing honest reduces to it. Sudoku now comes in every size n²×n², which is NP-complete, and its way in is Exact Cover → Latin Square → Sudoku.
 
+## Big conversions
+
+Conversions that can blow up (3-SAT → Minesweeper, Latin Square → Sudoku) estimate the size, time and memory before building anything. Over about 10 seconds the app asks before going on; above about 2.5 GB of memory it refuses, because the tab would likely crash. The Minesweeper estimate is calibrated at roughly 35 µs and 1.6 KB per hidden square in Chromium, padded for slower machines.
+
 ## Tests
 
 ```

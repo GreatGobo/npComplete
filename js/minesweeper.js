@@ -522,6 +522,7 @@ if (id && hooks.click) hooks.click(id, ev);
       return wide * 1000 + gadgets;
     };
     let best = [...Array(n).keys()], bestCost = cost(best);
+    const deadline = Date.now() + 1500; // big formulas: settle for a good-enough order
     if (n <= 7) {
       const perm = (arr, k) => {
         if (k === arr.length) { const c = cost(arr); if (c < bestCost) { bestCost = c; best = arr.slice(); } return; }
@@ -532,6 +533,7 @@ if (id && hooks.click) hooks.click(id, ev);
       for (let improved = true; improved;) {
         improved = false;
         for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          if (Date.now() > deadline) return best;
           const o = best.slice(); [o[i], o[j]] = [o[j], o[i]];
           const c = cost(o);
           if (c < bestCost) { bestCost = c; best = o; improved = true; }
@@ -540,6 +542,33 @@ if (id && hooks.click) hooks.click(id, ev);
     }
     return best;
   }
+  // Board size without building it: the clause columns are planned exactly as in layout(), but
+  // with the variables in their own order (layout() reorders them, which only makes it smaller).
+  function boardSize(f) {
+    const n = f.numVars;
+    let x = 22;
+    for (const cl0 of f.clauses) {
+      const cl = cl0.map((l) => Math.sign(l) * Math.abs(l));
+      const t = clauseLevel(cl, n);
+      const above = [], below = [];
+      cl.forEach((l, p) => ((Math.abs(l) - 1) <= t ? above : below).push(p));
+      const ports = {};
+      if (above.length) ports.N = above.shift();
+      if (below.length) ports.S = below.shift();
+      const rest = above.concat(below);
+      if (rest.length) ports.W = rest.shift();
+      if (rest.length) ports[ports.N === undefined ? 'N' : 'S'] = rest.shift();
+      const crossesV = (v) => (v <= t ? t - v > 0 : v - t - 1 > 0);
+      const hw = (p) => (p === undefined ? 0 : crossesV(Math.abs(cl[p]) - 1) ? LP.cross : LP.plain);
+      if (ports.W !== undefined) x += hw(ports.W);
+      x += x % 2;
+      let cT = x + (ports.W !== undefined ? hw(ports.W) : 0) + Math.max(hw(ports.N), hw(ports.S), 4) + LP.gap;
+      cT += cT % 2;
+      x = cT + Math.max(hw(ports.N), hw(ports.S), 4) + LP.gap;
+    }
+    return { rows: Math.max(1, n - 1) * LP.BH + 3, cols: x };
+  }
+  NP.msBoardSize = boardSize;
   function layout(f, flips, calibrate) {
     const { BH } = LP;
     const b = new NP.MSBuilder();
@@ -693,6 +722,12 @@ if (id && hooks.click) hooks.click(id, ev);
       '<p><b>Crossings.</b> When a wire has to cross another variable\'s wire, it goes through a crossover built from three XOR gadgets (a "2" that sees the inputs, the output and two squares forced to be equal, so the number of mines among the inputs and output must be even): z = x ⊕ y, then x = z ⊕ y and y = z ⊕ x come out on the far sides.</p>' +
       '<p><b>Why it works.</b> Every consistent mine placement gives each variable square a value, and the clause numbers can only be met when each clause has a true literal. Read the assignment back from the purple squares.</p>' +
       '<p><b>About the walls.</b> Kaye\'s original proof (2000) uses the same idea without walls, with bigger gadgets. Here the dark squares are simply not part of the board, which keeps the gadgets small enough to click through.</p>',
+    // measured in Chromium: about 35 µs and 1.6 KB per hidden square; padded for slower machines
+    estimate(f) {
+      const { rows, cols } = boardSize(f);
+      const hidden = Math.round(0.04 * rows * cols);
+      return { seconds: hidden * 50e-6 + (f.numVars > 7 ? 1.5 : 0), mb: (hidden * 2000 + rows * cols * 6) / 1e6, size: 'a ' + rows.toLocaleString('en-US') + '×' + cols.toLocaleString('en-US') + ' board with about ' + hidden.toLocaleString('en-US') + ' hidden squares' };
+    },
     apply(f) {
       const inst = buildBoard(f);
       const map = [];

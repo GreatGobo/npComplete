@@ -99,9 +99,41 @@
     });
   }
 
-  function reduceFrom(idx, rid) {
+  // Big conversions ask first: anything estimated over ~10 s gets a confirmation, and anything
+  // that would likely run the tab out of memory is refused.
+  const LIMIT_MB = 2500;
+  const fmtTime = (s) => (s < 90 ? Math.max(10, Math.round(s / 5) * 5) + ' seconds' : s < 5400 ? Math.round(s / 60) + ' minutes' : Math.round(s / 3600) + ' hours');
+  const fmtMem = (mb) => (mb < 1000 ? Math.max(10, Math.round(mb / 10) * 10) + ' MB' : (mb / 1000).toFixed(1) + ' GB');
+  function ask(title, text, buttons) {
+    return new Promise((done) => {
+      const o = html('div', { id: 'ask', role: 'dialog', 'aria-modal': 'true' }, document.body);
+      const card = html('div', { class: 'card' }, o);
+      html('h3', {}, card, title);
+      html('p', {}, card, text);
+      const row = html('div', { class: 'btns' }, card);
+      const close = (v) => { o.remove(); document.removeEventListener('keydown', key); done(v); };
+      const key = (ev) => { if (ev.key === 'Escape') close(false); };
+      document.addEventListener('keydown', key);
+      buttons.forEach(([label, v, cls]) => { const b = html('button', { type: 'button', class: cls || '' }, row, label); b.onclick = () => close(v); });
+      row.lastChild.focus();
+    });
+  }
+  async function okToConvert(r, inst) {
+    let est = null;
+    try { est = r.estimate ? r.estimate(inst) : null; } catch (e) { est = null; }
+    if (!est) return true;
+    const what = r.name + ' would build ' + est.size + '. ';
+    if (est.mb > LIMIT_MB) {
+      await ask('Too big to convert', what + 'That needs about ' + fmtMem(est.mb) + ' of memory and ' + fmtTime(est.seconds) + ', which would most likely freeze or crash this tab, so it is not allowed. Try a smaller instance.', [['OK', false, 'primary']]);
+      return false;
+    }
+    if (est.seconds < 10) return true;
+    return ask('This will take a while', what + 'It will likely take about ' + fmtTime(est.seconds) + ' and use about ' + fmtMem(est.mb) + ' of memory, and the page cannot be used meanwhile. Do you want to continue?', [['Cancel', false], ['Continue', true, 'primary']]);
+  }
+  async function reduceFrom(idx, rid) {
     stopSearch();
     const r = NP.reductionById(rid);
+    if (!(await okToConvert(r, state.chain[idx].inst))) return;
     return busy('Transforming: ' + r.name + '…', () => {
       const node = state.chain[idx];
       const R = r.apply(node.inst);

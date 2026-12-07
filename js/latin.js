@@ -442,6 +442,10 @@
       'The squares whose x would be 0 form n scattered copies of the Latin square, written with the digits 1…n; there the Latin square\'s givens are given and its empty squares stay empty.</p>' +
       '<p><b>Why it works.</b> Every row, column and box already holds every digit with x ≠ 0, so the empty squares must take digits 1…n, and inside each copy the Sudoku rules say exactly "each row and column of the Latin square has each number once". ' +
       'So the Sudoku can be finished exactly when the Latin square can. Carrying back reads the first copy.</p>',
+    estimate(L) {
+      const N = L.N * L.N, cells = N * N;
+      return { seconds: cells * 1.2e-6, mb: (cells * 24) / 1e6, size: 'a ' + N + '×' + N + ' Sudoku (' + cells.toLocaleString('en-US') + ' squares)' };
+    },
     apply(L) {
       const n = L.N, N = n * n;
       if (n > 48) throw new Error('A Latin square of order ' + n + ' would give a ' + N + '×' + N + ' Sudoku (' + (N * N).toLocaleString('en-US') + ' squares); this converter stops at order 48.');
