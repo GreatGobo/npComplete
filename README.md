@@ -60,6 +60,8 @@ Reductions:
 | Hamiltonian Cycle | Directed Ham. Cycle | each edge becomes two arrows |
 | Directed Ham. Cycle | Hamiltonian Cycle | each vertex becomes in – mid – out |
 | 3-SAT | Directed Ham. Cycle | a two-way row per variable, clause vertices reached by detours |
+| Vertex Cover | 3-SAT | a clause per edge plus a sequential counter for "at most k" |
+| Exact Cover | SAT | "at least one" clause per element, "not both" per overlapping pair |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
@@ -78,6 +80,10 @@ gadgets stay small. When you click on a board, squares the numbers force are fil
 setting the purple squares fills in every wire. The tests check, for every assignment of the sample
 formulas, that the board is consistent exactly when the assignment satisfies the formula.
 
+## Giant boards
+
+The sidebar has ready-made chains of three conversions that end in Minesweeper, e.g. a 2-clause formula → 3-Coloring → 3-SAT → Minesweeper, which gives a 1487×2399 board with about 118,000 hidden squares. Far out, the board is drawn from a one-pixel-per-square picture; close in, only the visible squares are painted.
+
 ## Tests
 
 ```
@@ -95,6 +101,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/covering.js` – Set Cover, Dominating Set, Exact Cover, Sudoku and their reductions
 - `js/logic.js` – SAT, Circuit-SAT and their reductions
 - `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
+- `js/tosat.js` – Vertex Cover → 3-SAT and Exact Cover → SAT, so more problems reach Minesweeper
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)
 - `js/minesweeper.js` – Minesweeper problem, click deduction, 3-SAT → Minesweeper

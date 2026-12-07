@@ -19,6 +19,7 @@
     state.chain = [makeNode(pid, inst)];
     state.sel = 0;
     state.rootPreset = i;
+    state.giant = -1;
     render();
   }
   function loadRandom(pid) {
@@ -27,6 +28,37 @@
     state.rootPreset = -1;
     render();
   }
+  // ready-made chains that end in a very large Minesweeper board
+  const GIANTS = [
+    { name: 'Independent Set → Vertex Cover → 3-SAT → Minesweeper', pid: 'is', preset: 0, steps: ['is-vc', 'vc-sat', 'sat-minesweeper'] },
+    { name: 'Exact Cover → SAT → 3-SAT → Minesweeper', pid: 'exactcover', preset: 0, steps: ['exactcover-cnf', 'cnf-sat', 'sat-minesweeper'] },
+    { name: 'Tiny 3-SAT → 3-Coloring → 3-SAT → Minesweeper (enormous)', pid: 'sat', preset: 1, steps: ['sat-color', 'color-sat', 'sat-minesweeper'] },
+  ];
+  async function runGiant(gi) {
+    const g = GIANTS[gi];
+    const status = (t) => { const c = document.getElementById('chain'); if (c) { c.innerHTML = ''; html('span', { class: 'building' }, c, t); } };
+    const pause = () => new Promise((ok) => setTimeout(ok, 40));
+    loadPreset(g.pid, g.preset);
+    state.giant = gi;
+    const root = state.chain[0];
+    root.sol = P[g.pid].solve(root.inst);
+    for (let i = 0; i < g.steps.length; i++) {
+      status('Building step ' + (i + 1) + ' of ' + g.steps.length + ': ' + NP.reductionById(g.steps[i]).name + '…' + (i === g.steps.length - 1 ? ' (big boards take a few seconds)' : ''));
+      await pause();
+      const node = state.chain[i];
+      const r = NP.reductionById(g.steps[i]);
+      const R = r.apply(node.inst);
+      const next = makeNode(r.to, R.inst, r.id, R);
+      if (i < g.steps.length - 1 && node.sol && check(node).ok) next.sol = r.forward(node.inst, node.sol, R);
+      state.chain.push(next);
+    }
+    state.sel = state.chain.length - 1;
+    const last = state.chain[state.sel];
+    setTimeout(() => { const v = document.querySelector('#viz-right'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    last.info = { kind: 'ok', text: 'Built in ' + g.steps.length + ' conversions from a ' + P[g.pid].stats(root.inst) + ' ' + P[g.pid].name + '. Every earlier step is already solved: press "Carry solution →" to fill this board in, or click the steps above to look at them.' };
+    render();
+  }
+
   function reduceFrom(idx, rid) {
     const r = NP.reductionById(rid);
     const node = state.chain[idx];
@@ -158,6 +190,13 @@
     });
     const rb = html('button', { type: 'button' }, list, 'Random instance');
     rb.onclick = () => loadRandom(root);
+    html('h3', {}, side, 'Giant boards');
+    html('p', { class: 'hint' }, side, 'Three conversions in a row, starting from a small problem and ending in Minesweeper.');
+    const gl = html('div', { class: 'samples' }, side);
+    GIANTS.forEach((g, i) => {
+      const b = html('button', { type: 'button', class: state.giant === i && state.chain.length > 1 ? 'active' : '' }, gl, g.name);
+      b.onclick = () => runGiant(i);
+    });
   }
 
   const MAP_POS = {
@@ -171,7 +210,7 @@
     longestpath: [52, 492],
   };
   // arcs that would run through other boxes get a wider curve
-  const MAP_BEND = { 'hc-dhc': 64, 'dhc-hc': 64 };
+  const MAP_BEND = { 'hc-dhc': 64, 'dhc-hc': 64, 'vc-sat': -58 };
   function problemMap(cur, right) {
     const svg = el('svg', { viewBox: '0 0 310 512', class: 'pmap' });
     const defs = el('defs', {}, svg);
@@ -215,6 +254,7 @@
       const shown = i === leftIndex() || i === rightIndex();
       const b = html('button', { type: 'button', class: 'crumb' + (shown ? ' shown' : '') + (check(node).ok ? ' solved' : '') }, c, P[node.pid].name);
       b.title = P[node.pid].stats(node.inst);
+      if (state.chain.length > 2) html('small', {}, b, P[node.pid].stats(node.inst));
       b.onclick = () => { state.sel = Math.max(1, Math.min(i, state.chain.length - 1)); if (state.chain.length === 1) state.sel = 0; render(); };
     });
     if (state.chain.length > 1) html('span', { class: 'hint' }, c, ' Click a step to view it.');
@@ -356,7 +396,7 @@
     ta.focus();
   }
 
-  NP.app = { state, loadPreset, reduceFrom, render, carry, solveNode };
+  NP.app = { state, loadPreset, reduceFrom, render, carry, solveNode, runGiant };
 
   document.addEventListener('DOMContentLoaded', () => {
     const h = location.hash.replace('#', '');

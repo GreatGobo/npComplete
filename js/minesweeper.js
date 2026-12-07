@@ -61,25 +61,32 @@
     const val = Int8Array.from(fixed);
     const all = inst.cons.map((_, i) => i);
     if (!propagate(inst, val, all, [])) return { val, contradiction: true };
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (let h = 0; h < val.length; h++) {
-        if (val[h] !== -1 || !inst.byHidden[h].length) continue;
-        for (const v of [1, 0]) {
-          const trail = [h];
-          val[h] = v;
-          const ok = propagate(inst, val, inst.byHidden[h].slice(), trail);
-          for (const x of trail) val[x] = -1;
-          if (!ok) {
-            val[h] = 1 - v;
-            if (!propagate(inst, val, inst.byHidden[h].slice(), [])) return { val, contradiction: true };
-            changed = true;
-            break;
+    // probe squares from a work list; after a forced square, only its neighbourhood is probed again
+    const n = val.length;
+    const queued = new Uint8Array(n);
+    const work = [];
+    for (let h = n - 1; h >= 0; h--) if (val[h] === -1 && inst.byHidden[h].length) { work.push(h); queued[h] = 1; }
+    let pops = 0;
+    while (work.length) {
+      const h = work.pop();
+      queued[h] = 0;
+      if (val[h] !== -1) continue;
+      for (const v of [1, 0]) {
+        const trail = [h];
+        val[h] = v;
+        const ok = propagate(inst, val, inst.byHidden[h].slice(), trail);
+        for (const x of trail) val[x] = -1;
+        if (!ok) {
+          val[h] = 1 - v;
+          const got = [h];
+          if (!propagate(inst, val, inst.byHidden[h].slice(), got)) return { val, contradiction: true };
+          for (const x of got) for (const ci of inst.byHidden[x]) for (const y of inst.cons[ci].cells) {
+            if (val[y] === -1 && !queued[y]) { queued[y] = 1; work.push(y); }
           }
+          break;
         }
-        if (Date.now() - t0 > (budgetMs || 400)) return { val, contradiction: false, partial: true };
       }
+      if ((++pops & 255) === 0 && Date.now() - t0 > (budgetMs || 400)) return { val, contradiction: false, partial: true };
     }
     return { val, contradiction: false };
   };
@@ -205,7 +212,12 @@
       return { ok, msg, bad };
     },
     solve(inst) {
-      const a = S.minesweeper(inst.hidden.length, inst.cons, null);
+      // a board built from a formula can be solved through the formula
+      if (inst.formula) {
+        const f = inst.formula, sat = S.sat(f.numVars, f.clauses);
+        return sat ? NP.reductionById('sat-minesweeper').forward(f, sat, { inst }) : null;
+      }
+      const a = S.minesweeper(inst.hidden.length, inst.cons, null, 4e6, Date.now() + 4000);
       if (!a) return null;
       const user = Int8Array.from(a);
       return { user, val: Int8Array.from(a), auto: new Uint8Array(a.length), contradiction: false };
@@ -254,7 +266,7 @@
     }
     function fit() {
       const w = view.clientWidth || 600, h = view.clientHeight || 400;
-      const s = Math.max(1, Math.min(w / inst.cols, h / inst.rows, 40));
+      const s = Math.max(0.05, Math.min(w / inst.cols, h / inst.rows, 40));
       st = { s, ox: (w - inst.cols * s) / 2, oy: (h - inst.rows * s) / 2 };
       views.set(inst, st);
     }
@@ -266,7 +278,7 @@
       draw();
     }
     function zoomAt(x, y, f) {
-      const s2 = Math.max(0.5, Math.min(60, st.s * f));
+      const s2 = Math.max(0.05, Math.min(60, st.s * f));
       st.ox = x - ((x - st.ox) * s2) / st.s;
       st.oy = y - ((y - st.oy) * s2) / st.s;
       st.s = s2;
@@ -283,6 +295,14 @@
       const s = st.s;
       const c0 = Math.max(0, Math.floor(-st.ox / s)), c1 = Math.min(inst.cols - 1, Math.ceil((w - st.ox) / s));
       const r0 = Math.max(0, Math.floor(-st.oy / s)), r1 = Math.min(inst.rows - 1, Math.ceil((h - st.oy) / s));
+      if (s < 4) {
+        // far out: one pixel per square from a cached picture of the whole board
+        ctx.imageSmoothingEnabled = s < 1;
+        ctx.drawImage(overview(), st.ox, st.oy, inst.cols * s, inst.rows * s);
+        ctx.imageSmoothingEnabled = true;
+        drawMini(w, h);
+        return;
+      }
       const dim = hl.size > 0;
       const gap = s >= 6 ? 1 : 0;
       ctx.textAlign = 'center';
@@ -330,27 +350,59 @@
           if (lit) { ctx.strokeStyle = COL.hl; ctx.lineWidth = Math.max(1.5, s * 0.18); ctx.strokeRect(x + 1, y + 1, s - 2, s - 2); }
         }
       }
+      drawMini(w, h);
+    }
+    function drawMini(w, h) {
+      const s = st.s;
       // small overview when zoomed in
       const total = inst.cols * s, totalH = inst.rows * s;
       if (total > w * 1.2 || totalH > h * 1.2) {
         const mw = Math.min(160, w * 0.3), mh = (mw * inst.rows) / inst.cols;
         const mx = w - mw - 8, my = h - mh - 8;
         ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
-        if (!st.mini || st.mini.width !== Math.round(mw)) st.mini = miniMap(Math.round(mw), Math.round(mh));
-        ctx.drawImage(st.mini, mx, my, mw, mh);
+        ctx.drawImage(overview(), mx, my, mw, mh);
         ctx.strokeStyle = '#2f6fdf'; ctx.lineWidth = 2;
         ctx.strokeRect(mx + (-st.ox / total) * mw, my + (-st.oy / totalH) * mh, (w / total) * mw, (h / totalH) * mh);
       }
     }
-    function miniMap(mw, mh) {
-      const cv = document.createElement('canvas');
-      cv.width = mw; cv.height = mh;
-      const g = cv.getContext('2d');
-      g.fillStyle = COL.wall; g.fillRect(0, 0, mw, mh);
-      g.fillStyle = '#c9d0d8';
-      const sx = mw / inst.cols, sy = mh / inst.rows;
-      for (let i = 0; i < inst.grid.length; i++) if (inst.grid[i] !== -2) g.fillRect((i % inst.cols) * sx, Math.floor(i / inst.cols) * sy, Math.max(1, sx), Math.max(1, sy));
-      return cv;
+    // one pixel per square; rebuilt when the marks or the highlight change
+    let ov = null, ovSol = null, ovHl = null;
+    function overview() {
+      if (ov && ovSol === sol && ovHl === hl) return ov;
+      ovSol = sol; ovHl = hl;
+      if (!ov) { ov = document.createElement('canvas'); ov.width = inst.cols; ov.height = inst.rows; }
+      const g = ov.getContext('2d');
+      const img = g.createImageData(inst.cols, inst.rows);
+      const px = img.data;
+      const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      const C = { wall: rgb(COL.wall), open: rgb('#aab3bd'), done: rgb('#9cc9a8'), over: rgb('#e46a6a'), hidden: rgb('#e3e7ec'), mine: rgb('#d93b3b'), safe: rgb('#7f8a97'), v: rgb(COL.varRing), hl: rgb(COL.hl) };
+      const dim = hl.size > 0;
+      for (let i = 0; i < inst.grid.length; i++) {
+        const v = inst.grid[i];
+        let col, id = null;
+        if (v === -2) col = C.wall;
+        else if (v >= 0) {
+          id = 'k' + i;
+          if (chk.bad.has(id)) col = C.over;
+          else {
+            const con = inst.cons[inst.consByCell.get(i)];
+            let m = 0, u = 0;
+            for (const hh of con.cells) { if (sol.val[hh] === 1) m++; else if (sol.val[hh] === -1) u++; }
+            col = !u && m === v ? C.done : C.open;
+          }
+        } else {
+          const hh = inst.hidIndex.get(i);
+          id = 'h' + hh;
+          col = isVarSquare(hh) ? C.v : sol.val[hh] === 1 ? C.mine : sol.val[hh] === 0 ? C.safe : C.hidden;
+        }
+        let f = 1;
+        if (dim && id !== null) { if (hl.has(id)) col = C.hl; else f = 0.35; }
+        else if (dim) f = 0.6;
+        const o = i * 4;
+        px[o] = col[0] * f; px[o + 1] = col[1] * f; px[o + 2] = col[2] * f; px[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      return ov;
     }
     function idAt(px, py) {
       const c = Math.floor((px - st.ox) / st.s), r = Math.floor((py - st.oy) / st.s);
@@ -594,6 +646,7 @@ if (id && hooks.click) hooks.click(id, ev);
     const inst = b.build();
     // bookkeeping for mapping and solution translation
     inst.sources = f.varNames.map((_, v) => inst.keyToHidden(busRow(inv[v]) + ',0'));
+    inst.formula = f;
     inst.literalCells = {};
     for (const pl of plan) for (const port of ['N', 'S', 'W']) {
       const inf = pl[port + 'info'];
@@ -611,7 +664,7 @@ if (id && hooks.click) hooks.click(id, ev);
       // with every variable true, each literal square must be a mine exactly for positive literals
       const fixed = new Int8Array(inst.hidden.length).fill(-1);
       inst.sources.forEach((h) => (fixed[h] = 1));
-      const d = NP.msDeduce(inst, fixed, 5000);
+      const d = NP.msDeduce(inst, fixed, 60000);
       let wrong = 0;
       const nf = Object.assign({}, flips);
       f.clauses.forEach((cl, j) => cl.forEach((l, p) => {
@@ -661,17 +714,29 @@ if (id && hooks.click) hooks.click(id, ev);
     },
     forward(f, a, R) {
       const inst = R.inst;
-      const fixed = new Array(inst.hidden.length).fill(null);
-      inst.sources.forEach((h, v) => (fixed[h] = a[v] ? 1 : 0));
-      const full = S.minesweeper(inst.hidden.length, inst.cons, fixed);
-      if (!full) return null;
+      // with the variable squares set, the wires fill themselves in; then each clause's slack
+      // squares take whatever the "3" still needs
       const user = new Int8Array(inst.hidden.length).fill(-1);
-      inst.sources.forEach((h) => (user[h] = full[h]));
-      inst.slackCells.flat().forEach((h) => (user[h] = full[h]));
-      const sol = withDeductions(inst, user);
-      // anything still open (should not happen) gets the solver's value
-      for (let h = 0; h < full.length; h++) if (sol.val[h] === -1) { sol.val[h] = full[h]; sol.user[h] = full[h]; }
-      return sol;
+      inst.sources.forEach((h, v) => (user[h] = a[v] ? 1 : 0));
+      let d = NP.msDeduce(inst, user, 60000);
+      if (d.contradiction) return null;
+      inst.slackCells.forEach((sl) => {
+        const con = inst.cons[inst.byHidden[sl[0]].find((ci) => inst.cons[ci].count === 3 && inst.cons[ci].cells.includes(sl[1]))];
+        const mines = con.cells.filter((h) => !sl.includes(h) && d.val[h] === 1).length;
+        const need = con.count - mines;
+        user[sl[0]] = need >= 1 ? 1 : 0;
+        user[sl[1]] = need >= 2 ? 1 : 0;
+      });
+      d = NP.msDeduce(inst, user, 60000);
+      let val = d.val;
+      if (d.contradiction || val.some((v) => v === -1)) {
+        const full = S.minesweeper(inst.hidden.length, inst.cons, Array.from(user, (v) => (v === -1 ? null : v)));
+        if (!full) return null;
+        val = Int8Array.from(full);
+      }
+      const auto = new Uint8Array(user.length);
+      for (let h = 0; h < user.length; h++) if (user[h] === -1) auto[h] = 1;
+      return { user, val: Int8Array.from(val), auto, contradiction: false };
     },
     back(f, R, sol) {
       return R.inst.sources.map((h) => sol.val[h] === 1);

@@ -305,3 +305,5 @@ table.sets.compact tr.chosen td.in { background: var(--accent); }
 .vizbox .node.k-clause circle { fill: #efe6fa; stroke: #8a5cc2; }
 .vizbox .node.k-hub circle { fill: #e9edf2; }
 .vizbox .node.k-sep circle { fill: #f7f8fa; }
+#chain .crumb small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 400; }
+#chain .building { color: var(--accent); font-weight: 600; }

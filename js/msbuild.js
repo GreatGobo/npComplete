@@ -202,8 +202,9 @@
         numKind.set(idx, n.kind);
       }
       const inst = NP.msFromGrid(rows, cols, grid);
-      inst.hOwner = inst.hidden.map((cell) => hOwner[hiddenList.indexOf(cell)]);
-      inst.hTag = inst.hidden.map((cell) => hTag[hiddenList.indexOf(cell)]);
+      const pos = new Map(hiddenList.map((cell, i) => [cell, i]));
+      inst.hOwner = inst.hidden.map((cell) => hOwner[pos.get(cell)]);
+      inst.hTag = inst.hidden.map((cell) => hTag[pos.get(cell)]);
       inst.numOwner = numOwner;
       inst.numKind = numKind;
       inst.keyToHidden = (k) => {

@@ -297,7 +297,7 @@
   // ---------- Minesweeper consistency ----------
   // constraints: [{cells:[hiddenIdx...], count}] ; fixed: array of null/0/1
   // Returns a mine assignment (array of 0/1) or null.
-  S.minesweeper = function (numHidden, constraints, fixed, limit) {
+  S.minesweeper = function (numHidden, constraints, fixed, limit, deadline) {
     limit = limit || 4e6;
     const byCell = Array.from({ length: numHidden }, () => []);
     constraints.forEach((c, ci) => c.cells.forEach((h) => byCell[h].push(ci)));
@@ -330,7 +330,7 @@
     const trail0 = [];
     if (!propagate(all.slice(), trail0)) return null;
     function rec() {
-      if (++steps > limit) throw new NP.LimitError();
+      if (++steps > limit || (deadline && (steps & 63) === 0 && Date.now() > deadline)) throw new NP.LimitError();
       // choose an unknown cell in the most constrained constraint
       let pick = -1;
       for (let h = 0; h < numHidden; h++) if (val[h] === -1 && byCell[h].length) { pick = h; break; }
