@@ -23,6 +23,7 @@ Problems (each with samples, a random generator and a text editor):
 - Hamiltonian Cycle
 - Traveling Salesman (decision version: a round trip of length at most B)
 - Subset Sum
+- Partition, Knapsack (decision version: value at least a goal), Bin Packing
 - Minesweeper (consistency: can mines be placed so every number is right?)
 
 Reductions:
@@ -39,6 +40,10 @@ Reductions:
 | Vertex Cover | Hamiltonian Cycle | CLRS 12-vertex edge widgets and k selector vertices |
 | Hamiltonian Cycle | Traveling Salesman | distance 1 on edges, 2 otherwise, budget n |
 | 3-Coloring | 3-SAT | a variable per (vertex, colour) |
+| Subset Sum | Partition | add a padding number \|S − 2t\| |
+| Partition | Subset Sum | target is half the total |
+| Subset Sum | Knapsack | weight = value = the number, limit = goal = target |
+| Partition | Bin Packing | two bins, each half the total |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
@@ -70,6 +75,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/solvers.js` – exact solvers (DPLL, branch and bound, backtracking, Held–Karp)
 - `js/problems.js` – problem definitions: parsing, samples, click handling, checking
 - `js/reductions.js` – reductions with element mappings and solution maps
+- `js/packing.js` – Partition, Knapsack, Bin Packing and their reductions (with their own drawing)
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)
 - `js/minesweeper.js` – Minesweeper problem, click deduction, 3-SAT → Minesweeper
