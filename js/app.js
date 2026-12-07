@@ -161,12 +161,15 @@
   }
 
   const MAP_POS = {
-    sat: [150, 34], is: [52, 120], clique: [150, 120], color: [248, 120], subsetsum: [250, 205],
-    vc: [60, 205], hc: [60, 285], tsp: [60, 365], minesweeper: [262, 34],
-    partition: [160, 285], knapsack: [262, 285], binpacking: [160, 365],
+    sudoku: [52, 34], sat: [155, 34], minesweeper: [258, 34],
+    exactcover: [52, 104], clique: [155, 104], color: [258, 104],
+    is: [52, 174], vc: [155, 174], subsetsum: [258, 174],
+    domset: [52, 244], setcover: [155, 244], partition: [258, 244],
+    hc: [52, 314], binpacking: [155, 314], knapsack: [258, 314],
+    tsp: [52, 384],
   };
   function problemMap(cur, right) {
-    const svg = el('svg', { viewBox: '0 0 310 395', class: 'pmap' });
+    const svg = el('svg', { viewBox: '0 0 310 412', class: 'pmap' });
     const defs = el('defs', {}, svg);
     const mk = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
     el('path', { d: 'M0,0 L10,5 L0,10 z' }, mk);
@@ -198,7 +201,7 @@
     }
     return svg;
   }
-  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing' })[pid] || P[pid].name;
+  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku' })[pid] || P[pid].name;
 
   function renderChain() {
     const c = document.getElementById('chain');

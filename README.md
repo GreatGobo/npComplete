@@ -24,6 +24,7 @@ Problems (each with samples, a random generator and a text editor):
 - Traveling Salesman (decision version: a round trip of length at most B)
 - Subset Sum
 - Partition, Knapsack (decision version: value at least a goal), Bin Packing
+- Set Cover, Dominating Set, Exact Cover, Sudoku (4×4)
 - Minesweeper (consistency: can mines be placed so every number is right?)
 
 Reductions:
@@ -44,6 +45,11 @@ Reductions:
 | Partition | Subset Sum | target is half the total |
 | Subset Sum | Knapsack | weight = value = the number, limit = goal = target |
 | Partition | Bin Packing | two bins, each half the total |
+| Vertex Cover | Set Cover | edges are elements, each vertex is the set of its edges |
+| Vertex Cover | Dominating Set | a new vertex on every edge |
+| Dominating Set | Set Cover | each vertex is the set of itself and its neighbours |
+| 3-SAT | Exact Cover | variable sets take the positions of false literals; clause sets need a free one |
+| Sudoku | Exact Cover | one set per (square, digit) covering square, row, column and box constraints |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
@@ -76,6 +82,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/problems.js` – problem definitions: parsing, samples, click handling, checking
 - `js/reductions.js` – reductions with element mappings and solution maps
 - `js/packing.js` – Partition, Knapsack, Bin Packing and their reductions (with their own drawing)
+- `js/covering.js` – Set Cover, Dominating Set, Exact Cover, Sudoku and their reductions
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)
 - `js/minesweeper.js` – Minesweeper problem, click deduction, 3-SAT → Minesweeper

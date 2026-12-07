@@ -247,3 +247,35 @@ table.digits tr.target td { font-weight: 700; }
 .bin .bitem { position: absolute; left: 4px; right: 4px; background: var(--accent); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid #fff; border-radius: 3px; cursor: pointer; overflow: hidden; }
 .bin.bad .bitem { background: var(--bad); }
 .vizbox .kitem.hl, .vizbox .bitem.hl, .vizbox .bin.hl { outline: 3px solid var(--hl); }
+
+/* ---------- covering: set systems, dominating set, sudoku ---------- */
+.setwrap { overflow-x: auto; }
+table.sets { border-collapse: collapse; margin: 4px auto; font-size: 13px; }
+table.sets th, table.sets td { border: 1px solid #e3e7ec; padding: 3px 7px; text-align: center; min-width: 26px; }
+table.sets th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.sets tr.row { cursor: pointer; }
+table.sets tr.row:hover { background: #f3f6fb; }
+table.sets td.in { color: #8a95a3; }
+table.sets tr.chosen th, table.sets tr.chosen td { background: var(--accent-soft); }
+table.sets tr.chosen td.in { color: var(--accent); font-weight: 700; }
+table.sets tr.covered td { font-weight: 700; }
+table.sets tr.covered td.ok { background: var(--ok-soft); color: var(--ok); }
+table.sets tr.covered td.zero { background: var(--bad-soft); color: var(--bad); }
+table.sets tr.covered td.over { background: #fde7c8; color: #b45309; }
+table.sets.compact th, table.sets.compact td { padding: 0; min-width: 11px; width: 11px; height: 14px; font-size: 9px; line-height: 12px; }
+table.sets.compact tr > th:first-child { padding: 0 5px; width: auto; font-size: 10px; text-align: right; }
+table.sets.compact th.el span { display: none; }
+table.sets.compact td.in { color: transparent; background: #c9d1db; }
+table.sets.compact tr.chosen td.in { background: var(--accent); }
+.vizbox table.sets td.hl, .vizbox table.sets th.hl { background: #fdeac2 !important; outline: 2px solid var(--hl); }
+.vizbox .node.dominated circle { fill: var(--ok-soft); stroke: var(--ok); }
+.vizbox .node.undom circle { stroke: var(--bad); stroke-width: 3; stroke-dasharray: 4 3; }
+.vizbox .node.k-aux circle { fill: #f1f3f5; }
+.vizbox .node.k-aux.dominated circle { fill: var(--ok-soft); }
+.sudoku { display: grid; grid-template-columns: repeat(4, 56px); grid-auto-rows: 56px; width: max-content; margin: 8px auto; border: 3px solid var(--ink); }
+.sudoku .sq { display: flex; align-items: center; justify-content: center; font-size: 26px; border: 1px solid #c4ccd5; cursor: pointer; background: #fff; color: var(--accent); }
+.sudoku .sq.given { color: var(--ink); font-weight: 700; background: #f1f3f5; cursor: default; }
+.sudoku .sq.br { border-right: 3px solid var(--ink); }
+.sudoku .sq.bb { border-bottom: 3px solid var(--ink); }
+.sudoku .sq.bad { background: var(--bad-soft); color: var(--bad); }
+.vizbox .sudoku .sq.hl { outline: 3px solid var(--hl); outline-offset: -3px; }
