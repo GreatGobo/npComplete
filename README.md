@@ -25,6 +25,8 @@ Problems (each with samples, a random generator and a text editor):
 - Subset Sum
 - Partition, Knapsack (decision version: value at least a goal), Bin Packing
 - Set Cover, Dominating Set, Exact Cover, Sudoku (4×4)
+- SAT (any clause length), Circuit-SAT
+- Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle
 - Minesweeper (consistency: can mines be placed so every number is right?)
 
 Reductions:
@@ -50,6 +52,14 @@ Reductions:
 | Dominating Set | Set Cover | each vertex is the set of itself and its neighbours |
 | 3-SAT | Exact Cover | variable sets take the positions of false literals; clause sets need a free one |
 | Sudoku | Exact Cover | one set per (square, digit) covering square, row, column and box constraints |
+| SAT | 3-SAT | long clauses cut into chains with new variables |
+| Circuit-SAT | 3-SAT | Tseitin: a variable and up to four clauses per gate |
+| 3-SAT | Circuit-SAT | NOT gates for negations, OR chains per clause, an AND chain on top |
+| Hamiltonian Cycle | Hamiltonian Path | twin a vertex and hang end vertices on both |
+| Hamiltonian Path | Longest Path | k = n − 1 |
+| Hamiltonian Cycle | Directed Ham. Cycle | each edge becomes two arrows |
+| Directed Ham. Cycle | Hamiltonian Cycle | each vertex becomes in – mid – out |
+| 3-SAT | Directed Ham. Cycle | a two-way row per variable, clause vertices reached by detours |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
@@ -83,6 +93,8 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/reductions.js` – reductions with element mappings and solution maps
 - `js/packing.js` – Partition, Knapsack, Bin Packing and their reductions (with their own drawing)
 - `js/covering.js` – Set Cover, Dominating Set, Exact Cover, Sudoku and their reductions
+- `js/logic.js` – SAT, Circuit-SAT and their reductions
+- `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)
 - `js/minesweeper.js` – Minesweeper problem, click deduction, 3-SAT → Minesweeper

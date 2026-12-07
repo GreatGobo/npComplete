@@ -161,15 +161,19 @@
   }
 
   const MAP_POS = {
-    sudoku: [52, 34], sat: [155, 34], minesweeper: [258, 34],
-    exactcover: [52, 104], clique: [155, 104], color: [258, 104],
-    is: [52, 174], vc: [155, 174], subsetsum: [258, 174],
-    domset: [52, 244], setcover: [155, 244], partition: [258, 244],
-    hc: [52, 314], binpacking: [155, 314], knapsack: [258, 314],
-    tsp: [52, 384],
+    sudoku: [52, 30], cnf: [155, 30], circuit: [258, 30],
+    exactcover: [52, 96], sat: [155, 96], minesweeper: [258, 96],
+    dhc: [52, 162], clique: [155, 162], color: [258, 162],
+    is: [52, 228], vc: [155, 228], subsetsum: [258, 228],
+    domset: [52, 294], setcover: [155, 294], partition: [258, 294],
+    hc: [52, 360], knapsack: [155, 360], binpacking: [258, 360],
+    hampath: [52, 426], tsp: [155, 426],
+    longestpath: [52, 492],
   };
+  // arcs that would run through other boxes get a wider curve
+  const MAP_BEND = { 'hc-dhc': 64, 'dhc-hc': 64 };
   function problemMap(cur, right) {
-    const svg = el('svg', { viewBox: '0 0 310 412', class: 'pmap' });
+    const svg = el('svg', { viewBox: '0 0 310 512', class: 'pmap' });
     const defs = el('defs', {}, svg);
     const mk = el('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
     el('path', { d: 'M0,0 L10,5 L0,10 z' }, mk);
@@ -183,7 +187,7 @@
       const ux = dx / d, uy = dy / d;
       const t = Math.min(44 / (Math.abs(ux) || 1e-9), 15 / (Math.abs(uy) || 1e-9)) + 3;
       const sx = a[0] + ux * t, sy = a[1] + uy * t, ex = b[0] - ux * t, ey = b[1] - uy * t;
-      const bend = 14;
+      const bend = MAP_BEND[r.id] || 14;
       const mx = (sx + ex) / 2 - uy * bend, my = (sy + ey) / 2 + ux * bend;
       const active = r.id === curVia;
       const avail = r.from === cur;
@@ -201,7 +205,7 @@
     }
     return svg;
   }
-  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku' })[pid] || P[pid].name;
+  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku', cnf: 'SAT', circuit: 'Circuit-SAT', hampath: 'Ham. Path', longestpath: 'Longest Path', dhc: 'Directed HC' })[pid] || P[pid].name;
 
   function renderChain() {
     const c = document.getElementById('chain');

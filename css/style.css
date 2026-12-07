@@ -279,3 +279,29 @@ table.sets.compact tr.chosen td.in { background: var(--accent); }
 .sudoku .sq.bb { border-bottom: 3px solid var(--ink); }
 .sudoku .sq.bad { background: var(--bad-soft); color: var(--bad); }
 .vizbox .sudoku .sq.hl { outline: 3px solid var(--hl); outline-offset: -3px; }
+
+/* ---------- circuits and directed graphs ---------- */
+.viz.circuit .wire { fill: none; stroke: #aeb7c2; stroke-width: 2.5; }
+.viz.circuit .wire.on { stroke: var(--ok); stroke-width: 3.5; }
+.viz.circuit .wire.off { stroke: #c9d0d8; stroke-dasharray: 5 4; }
+.viz.circuit .gate rect { fill: #fff; stroke: #7f8fa3; stroke-width: 2; }
+.viz.circuit .gate.on rect { fill: var(--ok-soft); stroke: var(--ok); }
+.viz.circuit .gate.off rect { fill: #f1f3f5; }
+.viz.circuit .gate.output rect { stroke-width: 3.5; }
+.viz.circuit .gate text { font-size: 11px; text-anchor: middle; font-weight: 600; pointer-events: none; }
+.viz.circuit .gate text.gname { font-size: 10px; fill: var(--muted); font-weight: 400; }
+.viz.circuit .cin { cursor: pointer; }
+.viz.circuit .outmark path { fill: #c4ccd5; }
+.viz.circuit .outmark.on path { fill: var(--ok); }
+.viz.circuit .outmark.off path { fill: var(--bad); }
+.viz.circuit .outmark text { font-size: 11px; text-anchor: middle; }
+.vizbox .wire.hl { stroke: var(--hl) !important; stroke-width: 5; }
+.vizbox .gate.hl rect { stroke: var(--hl); stroke-width: 4; }
+.viz .arrowhead { fill: #9aa5b1; }
+.viz .arrowhead.tour { fill: var(--accent); }
+.viz .edge.arc { stroke-width: 1.6; }
+.viz .edge.arc.tour { stroke-width: 4; }
+.vizbox .arrowhead.hl { fill: var(--hl); }
+.vizbox .node.k-clause circle { fill: #efe6fa; stroke: #8a5cc2; }
+.vizbox .node.k-hub circle { fill: #e9edf2; }
+.vizbox .node.k-sep circle { fill: #f7f8fa; }
