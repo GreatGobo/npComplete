@@ -28,45 +28,84 @@
     state.rootPreset = -1;
     render();
   }
+  // ------------------------------------------------------------ busy indicator
+  // Heavy work runs on the page's only thread, so the overlay is painted first; its spinner is a
+  // CSS transform animation, which keeps turning while the work blocks the page.
+  let busyDepth = 0;
+  function showBusy(text) {
+    let o = document.getElementById('busy');
+    if (!o) {
+      o = html('div', { id: 'busy', role: 'status', 'aria-live': 'polite' }, document.body);
+      const card = html('div', { class: 'card' }, o);
+      html('div', { class: 'spinner' }, card);
+      html('div', { class: 'text' }, card);
+    }
+    o.querySelector('.text').textContent = text;
+    o.classList.add('on');
+  }
+  function hideBusy() {
+    const o = document.getElementById('busy');
+    if (o) o.classList.remove('on');
+  }
+  const painted = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+  // run fn (which may be async) with the overlay showing; returns its result
+  async function busy(text, fn) {
+    busyDepth++;
+    showBusy(text);
+    await painted();
+    try { return await fn(); } catch (e) {
+      console.error(e);
+      alertNote('Something went wrong: ' + e.message);
+    } finally { if (--busyDepth === 0) hideBusy(); }
+  }
+  function alertNote(text) {
+    const n = state.chain[rightIndex() >= 0 ? rightIndex() : 0];
+    if (n) { n.info = { kind: 'warn', text }; render(); }
+  }
+
   // ready-made chains that end in a very large Minesweeper board
   const GIANTS = [
     { name: 'Independent Set → Vertex Cover → 3-SAT → Minesweeper', pid: 'is', preset: 0, steps: ['is-vc', 'vc-sat', 'sat-minesweeper'] },
     { name: 'Exact Cover → SAT → 3-SAT → Minesweeper', pid: 'exactcover', preset: 0, steps: ['exactcover-cnf', 'cnf-sat', 'sat-minesweeper'] },
     { name: 'Tiny 3-SAT → 3-Coloring → 3-SAT → Minesweeper (enormous)', pid: 'sat', preset: 1, steps: ['sat-color', 'color-sat', 'sat-minesweeper'] },
   ];
-  async function runGiant(gi) {
+  function runGiant(gi) {
     const g = GIANTS[gi];
-    const status = (t) => { const c = document.getElementById('chain'); if (c) { c.innerHTML = ''; html('span', { class: 'building' }, c, t); } };
-    const pause = () => new Promise((ok) => setTimeout(ok, 40));
-    loadPreset(g.pid, g.preset);
-    state.giant = gi;
-    const root = state.chain[0];
-    root.sol = P[g.pid].solve(root.inst);
-    for (let i = 0; i < g.steps.length; i++) {
-      status('Building step ' + (i + 1) + ' of ' + g.steps.length + ': ' + NP.reductionById(g.steps[i]).name + '…' + (i === g.steps.length - 1 ? ' (big boards take a few seconds)' : ''));
-      await pause();
-      const node = state.chain[i];
-      const r = NP.reductionById(g.steps[i]);
-      const R = r.apply(node.inst);
-      const next = makeNode(r.to, R.inst, r.id, R);
-      if (i < g.steps.length - 1 && node.sol && check(node).ok) next.sol = r.forward(node.inst, node.sol, R);
-      state.chain.push(next);
-    }
-    state.sel = state.chain.length - 1;
-    const last = state.chain[state.sel];
-    setTimeout(() => { const v = document.querySelector('#viz-right'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
-    last.info = { kind: 'ok', text: 'Built in ' + g.steps.length + ' conversions from a ' + P[g.pid].stats(root.inst) + ' ' + P[g.pid].name + '. Every earlier step is already solved: press "Carry solution →" to fill this board in, or click the steps above to look at them.' };
-    render();
+    return busy('Loading the sample…', async () => {
+      loadPreset(g.pid, g.preset);
+      state.giant = gi;
+      const root = state.chain[0];
+      root.sol = P[g.pid].solve(root.inst);
+      for (let i = 0; i < g.steps.length; i++) {
+        const r = NP.reductionById(g.steps[i]);
+        showBusy('Step ' + (i + 1) + ' of ' + g.steps.length + ': ' + r.name + '…' + (i === g.steps.length - 1 ? '\nBig boards take a few seconds.' : ''));
+        await painted();
+        const node = state.chain[i];
+        const R = r.apply(node.inst);
+        const next = makeNode(r.to, R.inst, r.id, R);
+        if (i < g.steps.length - 1 && node.sol && check(node).ok) next.sol = r.forward(node.inst, node.sol, R);
+        state.chain.push(next);
+      }
+      state.sel = state.chain.length - 1;
+      const last = state.chain[state.sel];
+      last.info = { kind: 'ok', text: 'Built in ' + g.steps.length + ' conversions from a ' + P[g.pid].stats(root.inst) + ' ' + P[g.pid].name + '. Every earlier step is already solved: press "Carry solution →" to fill this board in, or click the steps above to look at them.' };
+      showBusy('Drawing…');
+      await painted();
+      render();
+      setTimeout(() => { const v = document.querySelector('#viz-right'); if (v) v.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    });
   }
 
   function reduceFrom(idx, rid) {
     const r = NP.reductionById(rid);
-    const node = state.chain[idx];
-    const R = r.apply(node.inst);
-    state.chain = state.chain.slice(0, idx + 1);
-    state.chain.push(makeNode(r.to, R.inst, rid, R));
-    state.sel = state.chain.length - 1;
-    render();
+    return busy('Transforming: ' + r.name + '…', () => {
+      const node = state.chain[idx];
+      const R = r.apply(node.inst);
+      state.chain = state.chain.slice(0, idx + 1);
+      state.chain.push(makeNode(r.to, R.inst, rid, R));
+      state.sel = state.chain.length - 1;
+      render();
+    });
   }
   const leftIndex = () => (state.chain.length === 1 ? 0 : state.sel - 1);
   const rightIndex = () => (state.chain.length === 1 ? -1 : state.sel);
@@ -77,9 +116,7 @@
   }
   function solveNode(idx) {
     const node = state.chain[idx];
-    node.info = { kind: 'busy', text: 'Solving…' };
-    render();
-    setTimeout(() => {
+    return busy('Solving ' + P[node.pid].name + '…', () => {
       const t0 = performance.now();
       try {
         const s = P[node.pid].solve(node.inst);
@@ -93,9 +130,12 @@
         node.info = { kind: 'warn', text: 'This instance is too large to search exhaustively in the browser. Try solving the other side and carrying the solution over.' };
       }
       render();
-    }, 30);
+    });
   }
   function carry(direction) {
+    return busy(direction === 'forward' ? 'Carrying the solution forward…' : 'Carrying the solution back…', () => carryNow(direction));
+  }
+  function carryNow(direction) {
     const li = leftIndex(), ri = rightIndex();
     const L = state.chain[li], Rn = state.chain[ri];
     const r = NP.reductionById(Rn.via);
@@ -255,7 +295,7 @@
       const b = html('button', { type: 'button', class: 'crumb' + (shown ? ' shown' : '') + (check(node).ok ? ' solved' : '') }, c, P[node.pid].name);
       b.title = P[node.pid].stats(node.inst);
       if (state.chain.length > 2) html('small', {}, b, P[node.pid].stats(node.inst));
-      b.onclick = () => { state.sel = Math.max(1, Math.min(i, state.chain.length - 1)); if (state.chain.length === 1) state.sel = 0; render(); };
+      b.onclick = () => busy('Drawing…', () => { state.sel = Math.max(1, Math.min(i, state.chain.length - 1)); if (state.chain.length === 1) state.sel = 0; render(); });
     });
     if (state.chain.length > 1) html('span', { class: 'hint' }, c, ' Click a step to view it.');
   }
@@ -275,7 +315,7 @@
     const bClear = html('button', { type: 'button' }, tools, 'Clear');
     bClear.onclick = () => { node.sol = p.emptySol(node.inst); node.info = null; render(); };
     const bEdit = html('button', { type: 'button' }, tools, 'Edit…');
-    bEdit.onclick = () => openEditor(sec, idx);
+    bEdit.onclick = () => busy('Opening the editor…', () => openEditor(sec, idx));
 
     const viz = html('div', { class: 'vizbox', id: 'viz-' + side }, sec);
     const doClick = (id, ev) => {
@@ -379,7 +419,7 @@
     const ok = html('button', { type: 'button', class: 'primary' }, row, 'Apply');
     const cancel = html('button', { type: 'button' }, row, 'Cancel');
     cancel.onclick = () => render();
-    ok.onclick = () => {
+    ok.onclick = () => busy('Reading the instance…', () => {
       try {
         const inst = p.parse(ta.value);
         if (node.inst.pos && inst.n === node.inst.n) inst.pos = node.inst.pos;
@@ -390,7 +430,7 @@
       } catch (e) {
         err.textContent = e.message;
       }
-    };
+    });
     const viz = sec.querySelector('.vizbox');
     viz.replaceWith(box);
     ta.focus();

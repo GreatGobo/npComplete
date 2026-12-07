@@ -20,14 +20,14 @@ const { chromium } = require('playwright');
     const res = await page.evaluate(async (r) => {
       const P = NP.problems[r.from];
       NP.app.loadPreset(r.from, 0);
-      NP.app.reduceFrom(0, r.id);
-      NP.app.solveNode(0);
+      await NP.app.reduceFrom(0, r.id);
+      await NP.app.solveNode(0);
       await new Promise((ok) => setTimeout(ok, 200));
-      NP.app.carry('forward');
+      await NP.app.carry('forward');
       const st = NP.app.state;
       const okF = NP.problems[st.chain[1].pid].check(st.chain[1].inst, st.chain[1].sol).ok;
       st.chain[0].sol = P.emptySol(st.chain[0].inst);
-      NP.app.carry('back');
+      await NP.app.carry('back');
       const okB = P.check(st.chain[0].inst, st.chain[0].sol).ok;
       return { okF, okB };
     }, r);
