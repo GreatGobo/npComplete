@@ -441,25 +441,69 @@ if (id && hooks.click) hooks.click(id, ev);
   };
 
   // ------------------------------------------------------------ 3-SAT -> Minesweeper
-  const BH = 40; // rows between variable buses
+  // spacing: rows between variable buses, clause row below its bus, column room for a crossing wire / plain wire
+  const LP = (NP.msLayout = { BH: 28, off: 14, cross: 12, plain: 2, gap: 0 });
+  // terminal level t of a clause (bus positions): between bus t and t+1, chosen to minimise crossings
+  function clauseLevel(cl, n) {
+    const vars = cl.map((l) => Math.abs(l) - 1);
+    let best = null;
+    const lo = Math.min(...vars), hi = Math.max(...vars);
+    for (let t = Math.max(0, lo); t <= Math.max(lo, hi - 1); t++) {
+      const cost = vars.reduce((s, v) => s + (v <= t ? t - v : v - t - 1), 0);
+      if (!best || cost < best.cost) best = { t, cost };
+    }
+    return Math.min(best.t, n - 1);
+  }
+  // order of the variable buses, top to bottom: fewest wires that cross a bus (each needs a wide
+  // column), then fewest crossover gadgets. Exhaustive up to 7 variables, else swap-improvement.
+  function busOrder(f) {
+    const n = f.numVars;
+    const cost = (order) => {
+      const inv = [];
+      order.forEach((v, u) => (inv[v] = u));
+      let wide = 0, gadgets = 0;
+      for (const cl of f.clauses) {
+        const bc = cl.map((l) => inv[Math.abs(l) - 1]);
+        const t = clauseLevel(bc.map((u) => u + 1), n);
+        for (const u of bc) { const k = u <= t ? t - u : u - t - 1; if (k > 0) { wide++; gadgets += k; } }
+      }
+      return wide * 1000 + gadgets;
+    };
+    let best = [...Array(n).keys()], bestCost = cost(best);
+    if (n <= 7) {
+      const perm = (arr, k) => {
+        if (k === arr.length) { const c = cost(arr); if (c < bestCost) { bestCost = c; best = arr.slice(); } return; }
+        for (let i = k; i < arr.length; i++) { [arr[k], arr[i]] = [arr[i], arr[k]]; perm(arr, k + 1); [arr[k], arr[i]] = [arr[i], arr[k]]; }
+      };
+      perm([...Array(n).keys()], 0);
+    } else {
+      for (let improved = true; improved;) {
+        improved = false;
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          const o = best.slice(); [o[i], o[j]] = [o[j], o[i]];
+          const c = cost(o);
+          if (c < bestCost) { bestCost = c; best = o; improved = true; }
+        }
+      }
+    }
+    return best;
+  }
   function layout(f, flips, calibrate) {
+    const { BH } = LP;
     const b = new NP.MSBuilder();
     const n = f.numVars;
     const busRow = (v) => v * BH;
+    // variables are drawn in the bus order that needs the fewest crossings; below, variable
+    // numbers in clauses are bus positions
+    const order = busOrder(f), inv = [];
+    order.forEach((v, u) => (inv[v] = u));
+    const cls = f.clauses.map((cl) => cl.map((l) => Math.sign(l) * (inv[Math.abs(l) - 1] + 1)));
     const plan = []; // per clause
     let x = 22;
     const crossings = []; // {bus, col}
-    f.clauses.forEach((cl, j) => {
-      const vars = cl.map((l) => Math.abs(l) - 1);
-      // terminal level t: between bus t and t+1, chosen to minimise crossings
-      let best = null;
-      const lo = Math.min(...vars), hi = Math.max(...vars);
-      for (let t = Math.max(0, lo); t <= Math.max(lo, hi - 1); t++) {
-        const cost = vars.reduce((s, v) => s + (v <= t ? t - v : v - t - 1), 0);
-        if (!best || cost < best.cost) best = { t, cost };
-      }
-      const t = Math.min(best.t, n - 1);
-      const rowT = busRow(t) + 19;
+    cls.forEach((cl, j) => {
+      const t = clauseLevel(cl, n);
+      const rowT = busRow(t) + LP.off;
       const above = [], below = [];
       cl.forEach((l, p) => ((Math.abs(l) - 1) <= t ? above : below).push(p));
       const ports = {};
@@ -469,10 +513,10 @@ if (id && hooks.click) hooks.click(id, ev);
       if (rest.length) ports.W = rest.shift();
       if (rest.length) ports[ports.N === undefined ? 'N' : 'S'] = rest.shift();
       const crossesV = (v) => (v <= t ? t - v > 0 : v - t - 1 > 0);
-      const hw = (p) => (p === undefined ? 0 : crossesV(Math.abs(cl[p]) - 1) ? 14 : 3);
+      const hw = (p) => (p === undefined ? 0 : crossesV(Math.abs(cl[p]) - 1) ? LP.cross : LP.plain);
       if (ports.W !== undefined) x = x + hw(ports.W);
       x += x % 2;
-      let cT = x + (ports.W !== undefined ? hw(ports.W) : 0) + Math.max(hw(ports.N), hw(ports.S), 4) + 2;
+      let cT = x + (ports.W !== undefined ? hw(ports.W) : 0) + Math.max(hw(ports.N), hw(ports.S), 4) + LP.gap;
       cT += cT % 2;
       plan.push({ j, t, rowT, cT, xW: x, ports });
       for (const [port, p] of Object.entries(ports)) {
@@ -484,7 +528,7 @@ if (id && hooks.click) hooks.click(id, ev);
         buses.forEach((u) => crossings.push({ bus: u, col, j, p }));
         plan[plan.length - 1][port + 'info'] = { p, v, col, buses, from };
       }
-      x = cT + Math.max(hw(ports.N), hw(ports.S), 4) + 2;
+      x = cT + Math.max(hw(ports.N), hw(ports.S), 4) + LP.gap;
     });
     const width = x;
     // variable buses: chain segments broken by crossovers
@@ -496,8 +540,8 @@ if (id && hooks.click) hooks.click(id, ev);
       crossByBus[c.bus].push(c.col);
     }
     for (let v = 0; v < n; v++) {
-      const r = busRow(v);
-      b.H(r, 0, 'var:' + v, f.varNames[v]);
+      const r = busRow(v), owner = 'var:' + order[v];
+      b.H(r, 0, owner, f.varNames[order[v]]);
       const taps = [];
       for (const pl of plan) for (const port of ['N', 'S', 'W']) {
         const inf = pl[port + 'info'];
@@ -507,15 +551,15 @@ if (id && hooks.click) hooks.click(id, ev);
       let cur = [r, 0];
       for (const s of stops) {
         if (s.kind === 'tap') {
-          b.chain([cur, [r, s.c]], 'var:' + v);
+          b.chain([cur, [r, s.c]], owner);
           cur = [r, s.c];
         } else {
           const X = xo.get(v + ':' + s.c);
-          b.chain([cur, X.W], 'var:' + v);
+          b.chain([cur, X.W], owner);
           cur = X.E;
         }
       }
-      b.chain([cur, [r, Math.max(cur[1] + 2, width - 2)]], 'var:' + v);
+      b.chain([cur, [r, Math.max(cur[1] + 2, width - 2)]], owner);
     }
     // literal wires and clause terminals
     for (const pl of plan) {
@@ -527,15 +571,20 @@ if (id && hooks.click) hooks.click(id, ev);
         const owner = 'lit:' + pl.j + '.' + inf.p;
         const target = cl[port];
         let cur = [busRow(inf.v), inf.col];
+        const segs = [];
         for (const u of inf.buses) {
           const X = xo.get(u + ':' + inf.col);
           const goingDown = inf.v <= pl.t;
-          b.chain([cur, goingDown ? X.N : X.S], owner);
+          segs.push([cur, goingDown ? X.N : X.S]);
           cur = goingDown ? X.S : X.N;
         }
+        segs.push(port === 'W' ? [cur, [pl.rowT, inf.col], target] : [cur, target]);
+        // a polarity flip goes on the piece whose last stretch is longest
+        const len = (sg) => { const a = sg[sg.length - 2], z = sg[sg.length - 1]; return Math.max(Math.abs(a[0] - z[0]), Math.abs(a[1] - z[1])); };
+        let fi = segs.length - 1;
+        segs.forEach((sg, i) => { if (len(sg) > len(segs[fi])) fi = i; });
         const flip = !!flips[pl.j + '.' + inf.p];
-        if (port === 'W') b.chain([cur, [pl.rowT, inf.col], target], owner, flip);
-        else b.chain([cur, target], owner, flip);
+        segs.forEach((sg, i) => b.chain(sg, owner, flip && i === fi));
         portCells.push(target);
         pl[port + 'cell'] = target;
       }
@@ -544,7 +593,7 @@ if (id && hooks.click) hooks.click(id, ev);
     }
     const inst = b.build();
     // bookkeeping for mapping and solution translation
-    inst.sources = f.varNames.map((_, v) => inst.keyToHidden(busRow(v) + ',0'));
+    inst.sources = f.varNames.map((_, v) => inst.keyToHidden(busRow(inv[v]) + ',0'));
     inst.literalCells = {};
     for (const pl of plan) for (const port of ['N', 'S', 'W']) {
       const inf = pl[port + 'info'];
