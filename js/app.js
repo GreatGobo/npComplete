@@ -70,6 +70,7 @@
     { name: 'Independent Set → Vertex Cover → 3-SAT → Minesweeper', pid: 'is', preset: 0, steps: ['is-vc', 'vc-sat', 'sat-minesweeper'] },
     { name: 'Exact Cover → SAT → 3-SAT → Minesweeper', pid: 'exactcover', preset: 0, steps: ['exactcover-cnf', 'cnf-sat', 'sat-minesweeper'] },
     { name: 'Tiny 3-SAT → 3-Coloring → 3-SAT → Minesweeper (enormous)', pid: 'sat', preset: 1, steps: ['sat-color', 'color-sat', 'sat-minesweeper'] },
+    { name: 'Factoring 15 → SAT → 3-SAT → Minesweeper', pid: 'factoring', preset: 0, steps: ['factoring-cnf', 'cnf-sat', 'sat-minesweeper'] },
     { name: 'Tiny Exact Cover → Latin Square → Sudoku (1089×1089)', pid: 'exactcover', preset: 3, steps: ['exactcover-latin', 'latin-sudoku'] },
   ];
   function runGiant(gi) {
@@ -333,7 +334,7 @@
   }
 
   const MAP_POS = {
-    latin: [155, 30],
+    latin: [155, 30], factoring: [258, 30],
     sudoku: [52, 96], cnf: [155, 96], circuit: [258, 96],
     exactcover: [52, 162], sat: [155, 162], minesweeper: [258, 162],
     dhc: [52, 228], clique: [155, 228], color: [258, 228],
@@ -380,7 +381,7 @@
     }
     return svg;
   }
-  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku', latin: 'Latin Square', cnf: 'SAT', circuit: 'Circuit-SAT', hampath: 'Ham. Path', longestpath: 'Longest Path', dhc: 'Directed HC' })[pid] || P[pid].name;
+  const shortName = (pid) => ({ sat: '3-SAT', is: 'Indep. Set', vc: 'Vertex Cover', clique: 'Clique', color: '3-Coloring', hc: 'Ham. Cycle', tsp: 'TSP', subsetsum: 'Subset Sum', minesweeper: 'Minesweeper', partition: 'Partition', knapsack: 'Knapsack', binpacking: 'Bin Packing', setcover: 'Set Cover', domset: 'Dominating Set', exactcover: 'Exact Cover', sudoku: 'Sudoku', latin: 'Latin Square', cnf: 'SAT', circuit: 'Circuit-SAT', hampath: 'Ham. Path', longestpath: 'Longest Path', dhc: 'Directed HC', factoring: 'Factoring' })[pid] || P[pid].name;
 
   function renderChain() {
     const c = document.getElementById('chain');

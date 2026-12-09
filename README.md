@@ -29,6 +29,7 @@ Problems (each with samples, a random generator and a text editor):
 - SAT (any clause length), Circuit-SAT
 - Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle
 - Minesweeper (consistency: can mines be placed so every number is right?)
+- Factoring (write N as p × q with p, q ≥ 2; in NP but not believed NP-complete, so it only has ways out)
 
 Reductions:
 
@@ -71,11 +72,20 @@ Reductions:
 | Set Cover | SAT | a clause per element, a counter for "at most k sets" |
 | Longest Path | SAT | k + 1 slots, one vertex per slot, no vertex twice, neighbours must be adjacent |
 | Minesweeper | SAT | for each number, clauses that forbid too many or too few mines around it |
+| Factoring | SAT | a binary multiplier (AND gates for partial products, full and half adders per column) in Tseitin clauses, product bits fixed to N |
+| Factoring | Circuit-SAT | the same multiplier, with NOT gates on the 0 bits of N and an AND of all the checks as output |
 | 3-SAT | Minesweeper | a mine circuit: wires, fan-outs, XOR crossovers and a "3" per clause |
 
 Every reduction has a forward map (source solution → target solution) and a backward map
 (target solution → source solution). The "Solve for me" button runs an exact exponential-time search,
 which gives up politely on instances that are too big.
+
+## Factoring
+
+Factoring is the odd one out: it is in NP, so it reduces to SAT like everything else, but nobody knows a reduction the
+other way, and most researchers think there is none (its decision version is in NP ∩ coNP). The page says so next to
+both of its reductions. The yes/no question "is N composite?" is easy; the satisfying assignment is interesting because
+its first variables spell out the factors. p gets ⌈n/2⌉ bits (enough for √N) and q gets n − 1.
 
 ## Minesweeper boards
 
@@ -119,6 +129,7 @@ node tests/smoke.js       # loads the page in headless Chromium (needs Playwrigh
 - `js/paths.js` – Hamiltonian Path, Longest Path, Directed Hamiltonian Cycle and their reductions
 - `js/tosat.js` – Vertex Cover → 3-SAT and Exact Cover → SAT, so more problems reach Minesweeper
 - `js/moresat.js` – TSP, Knapsack, Bin Packing, Set Cover, Longest Path and Minesweeper → SAT, so every problem has a way out
+- `js/factoring.js` – Factoring, its multiplier circuit, Factoring → SAT and Factoring → Circuit-SAT
 - `js/livesolve.js` – watchable solving: each search runs as a generator, and the page shows its current attempt every half second
 - `js/render.js` – SVG/HTML drawing
 - `js/msbuild.js` – Minesweeper gadget builder (wires, XOR, crossover, clause)

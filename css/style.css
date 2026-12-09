@@ -327,3 +327,25 @@ table.sets.compact tr.chosen td.in { background: var(--accent); }
 #ask p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
 #ask .btns { display: flex; justify-content: flex-end; gap: 8px; }
 #ask button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* Factoring: long multiplication in binary */
+.viz.factor .fbit rect { fill: #fff; stroke: #b7c0ca; stroke-width: 1.5; }
+.viz.factor .fbit text { text-anchor: middle; font-size: 13px; font-weight: 600; fill: #9aa5b1; pointer-events: none; }
+.viz.factor .fbit.on rect { fill: var(--accent-soft); stroke: var(--accent); }
+.viz.factor .fbit.on text { fill: var(--ink); }
+.viz.factor .fbit.click { cursor: pointer; }
+.viz.factor .fbit.click rect { stroke-width: 2; stroke: #5d6b7a; }
+.viz.factor .fbit.click.on rect { fill: var(--ok-soft); stroke: var(--ok); }
+.viz.factor .fbit.pp rect { stroke-dasharray: 3 2; }
+.viz.factor .fbit.target rect { fill: #f1f3f5; }
+.viz.factor .fbit.target.on rect { fill: #fff3d6; stroke: #c98a12; }
+.viz.factor .fbit.bad rect { stroke: var(--bad); stroke-width: 2.5; fill: var(--bad-soft); }
+.viz.factor .flabel { text-anchor: end; font-size: 13px; font-weight: 700; fill: var(--muted); }
+.viz.factor .fval { font-size: 13px; fill: var(--ink); }
+.viz.factor .fval.strong { font-weight: 700; }
+.viz.factor .fval.bad { fill: var(--bad); font-weight: 700; }
+.viz.factor .fweight { text-anchor: middle; font-size: 10px; fill: var(--muted); }
+.viz.factor .frule { stroke: #5d6b7a; stroke-width: 1.5; }
+.vizbox.mapping .fbit, .vizbox.mapping .fval { opacity: 0.28; }
+.vizbox .fbit.hl rect { stroke: var(--hl) !important; stroke-width: 4; }
+#explain .note { background: #fff6e0; border-left: 4px solid var(--hl); padding: 8px 12px; border-radius: 4px; }
